@@ -112,6 +112,7 @@ export default function AcademicsPage() {
         { label: 'Academics', href: '/academics', active: true },
         { label: 'Admissions', href: '/admissions' },
         { label: 'Students', href: '/students' },
+        { label: 'Attendance & Leaves', href: '/attendance' },
       ]}
     >
       <div className="mx-auto max-w-6xl space-y-6">

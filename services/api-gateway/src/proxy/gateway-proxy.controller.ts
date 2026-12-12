@@ -35,6 +35,8 @@ export class GatewayProxyController {
     process.env.ACADEMIC_SERVICE_URL ?? 'http://localhost:4004';
   private readonly documentUrl =
     process.env.DOCUMENT_SERVICE_URL ?? 'http://localhost:4005';
+  private readonly attendanceUrl =
+    process.env.ATTENDANCE_SERVICE_URL ?? 'http://localhost:4006';
 
   @All([
     'auth/*',
@@ -48,6 +50,7 @@ export class GatewayProxyController {
     'students',
     'students/*',
     'academics/*',
+    'attendance/*',
     'documents',
     'documents/*',
   ])
@@ -116,6 +119,8 @@ export class GatewayProxyController {
       targetBase = this.admissionsStudentUrl;
     } else if (downstreamPath.startsWith('/academics')) {
       targetBase = this.academicUrl;
+    } else if (downstreamPath.startsWith('/attendance')) {
+      targetBase = this.attendanceUrl;
     } else if (downstreamPath.startsWith('/documents')) {
       targetBase = this.documentUrl;
     }

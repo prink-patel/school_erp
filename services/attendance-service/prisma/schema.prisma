@@ -1,0 +1,118 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../node_modules/.prisma/attendance-client"
+}
+
+datasource db {
+  provider = "mongodb"
+  url      = env("ATTENDANCE_DATABASE_URL")
+}
+
+model AttendanceSession {
+  id           String                    @id @default(uuid()) @map("_id")
+  tenantId     String
+  schoolId     String
+  sectionId    String
+  date         DateTime
+  mode         String                    @default("DAILY") // DAILY | PERIOD
+  periodNumber Int?
+  markedBy     String
+  isLocked     Boolean                   @default(false)
+  createdAt    DateTime                  @default(now())
+  updatedAt    DateTime                  @updatedAt
+  records      StudentAttendanceRecord[]
+
+  @@unique([sectionId, date, mode, periodNumber])
+  @@index([tenantId, schoolId, date])
+  @@map("attendance_sessions")
+}
+
+model StudentAttendanceRecord {
+  id        String            @id @default(uuid()) @map("_id")
+  tenantId  String
+  sessionId String
+  studentId String
+  status    String            // PRESENT | ABSENT | LATE | HALF_DAY | EXCUSED
+  remarks   String?
+  source    String            @default("MANUAL") // MANUAL | RFID
+  createdAt DateTime          @default(now())
+  updatedAt DateTime          @updatedAt
+  session   AttendanceSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@unique([sessionId, studentId])
+  @@index([tenantId, studentId])
+  @@map("student_attendance_records")
+}
+
+model StaffAttendanceRecord {
+  id          String    @id @default(uuid()) @map("_id")
+  tenantId    String
+  schoolId    String
+  staffUserId String
+  date        DateTime
+  status      String    // PRESENT | ABSENT | LATE | HALF_DAY | ON_LEAVE
+  checkInAt   DateTime?
+  checkOutAt  DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@unique([staffUserId, date])
+  @@index([tenantId, schoolId, date])
+  @@map("staff_attendance_records")
+}
+
+model LeaveRequest {
+  id            String    @id @default(uuid()) @map("_id")
+  tenantId      String
+  schoolId      String
+  applicantType String    // STUDENT | STAFF
+  applicantId   String
+  fromDate      DateTime
+  toDate        DateTime
+  reason        String
+  status        String    @default("PENDING") // PENDING | APPROVED | REJECTED
+  reviewedBy    String?
+  reviewedAt    DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([tenantId, schoolId, status])
+  @@map("leave_requests")
+}
+
+model AttendanceCorrection {
+  id             String   @id @default(uuid()) @map("_id")
+  tenantId       String
+  recordId       String
+  previousStatus String
+  newStatus      String
+  reason         String
+  requestedBy    String
+  approvedBy     String?
+  status         String   @default("PENDING") // PENDING | APPROVED | REJECTED
+  createdAt      DateTime @default(now())
+
+  @@index([tenantId, status])
+  @@map("attendance_corrections")
+}
+
+model OutboxEvent {
+  id          String    @id @default(uuid()) @map("_id")
+  eventType   String
+  tenantId    String
+  payload     Json
+  publishedAt DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([publishedAt, createdAt])
+  @@map("outbox_events")
+}
+
+model ProcessedEvent {
+  id           String   @id @default(uuid()) @map("_id")
+  eventId      String
+  consumerName String
+  processedAt  DateTime @default(now())
+
+  @@unique([eventId, consumerName])
+  @@map("processed_events")
+}
