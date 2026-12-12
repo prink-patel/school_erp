@@ -1,0 +1,98 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../node_modules/.prisma/tenant-school-client"
+}
+
+datasource db {
+  provider = "mongodb"
+  url      = env("TENANT_SCHOOL_DATABASE_URL")
+}
+
+model Tenant {
+  id          String             @id @default(uuid()) @map("_id")
+  name        String
+  slug        String             @unique
+  ownerEmail  String
+  ownerName   String
+  ownerPhone  String
+  status      String             @default("ACTIVE")
+  planCode    String             @default("STARTER")
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+  schools     School[]
+  moduleFlags TenantModuleFlag[]
+
+  @@map("tenants")
+}
+
+model School {
+  id           String   @id @default(uuid()) @map("_id")
+  tenantId     String
+  name         String
+  code         String
+  primaryBoard String   @default("CBSE")
+  affiliationNo String?
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  tenant       Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  campuses     Campus[]
+
+  @@unique([tenantId, code])
+  @@index([tenantId])
+  @@map("schools")
+}
+
+model Campus {
+  id        String   @id @default(uuid()) @map("_id")
+  tenantId  String
+  schoolId  String
+  name      String
+  code      String
+  city      String
+  state     String
+  isMain    Boolean  @default(false)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  school    School   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+
+  @@unique([schoolId, code])
+  @@index([tenantId, schoolId])
+  @@map("campuses")
+}
+
+model TenantModuleFlag {
+  id         String   @id @default(uuid()) @map("_id")
+  tenantId   String
+  moduleCode String
+  isEnabled  Boolean  @default(true)
+  updatedAt  DateTime @updatedAt
+  tenant     Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, moduleCode])
+  @@index([tenantId])
+  @@map("tenant_module_flags")
+}
+
+model OutboxEvent {
+  id          String    @id @default(uuid()) @map("_id")
+  eventType   String
+  tenantId    String
+  payload     Json
+  publishedAt DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([publishedAt, createdAt])
+  @@map("outbox_events")
+}
+
+model ProcessedEvent {
+  id           String   @id @default(uuid()) @map("_id")
+  eventId      String
+  consumerName String
+  processedAt  DateTime @default(now())
+
+  @@unique([eventId, consumerName])
+  @@map("processed_events")
+}

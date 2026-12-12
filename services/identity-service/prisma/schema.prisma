@@ -1,0 +1,93 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../node_modules/.prisma/identity-client"
+}
+
+datasource db {
+  provider = "mongodb"
+  url      = env("IDENTITY_DATABASE_URL")
+}
+
+model User {
+  id           String               @id @default(uuid()) @map("_id")
+  email        String               @unique
+  fullName     String
+  phone        String?
+  passwordHash String
+  isActive     Boolean              @default(true)
+  mfaEnabled   Boolean              @default(false)
+  createdAt    DateTime             @default(now())
+  updatedAt    DateTime             @updatedAt
+  sessions     Session[]
+  memberships  UserRoleAssignment[]
+
+  @@map("users")
+}
+
+model UserRoleAssignment {
+  id        String   @id @default(uuid()) @map("_id")
+  userId    String
+  tenantId  String
+  schoolId  String?
+  campusId  String?
+  role      String
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, tenantId, schoolId, campusId, role])
+  @@index([tenantId, userId])
+  @@map("user_role_assignments")
+}
+
+model Session {
+  id               String    @id @default(uuid()) @map("_id")
+  userId           String
+  refreshTokenHash String
+  userAgent        String?
+  ipAddress        String?
+  expiresAt        DateTime
+  revokedAt        DateTime?
+  createdAt        DateTime  @default(now())
+  user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt])
+  @@map("sessions")
+}
+
+model SecurityAuditLog {
+  id            String   @id @default(uuid()) @map("_id")
+  tenantId      String?
+  userId        String?
+  action        String
+  resource      String
+  correlationId String?
+  metadata      Json?
+  createdAt     DateTime @default(now())
+
+  @@index([tenantId, createdAt])
+  @@map("security_audit_logs")
+}
+
+model OutboxEvent {
+  id          String    @id @default(uuid()) @map("_id")
+  eventType   String
+  tenantId    String
+  payload     Json
+  publishedAt DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([publishedAt, createdAt])
+  @@map("outbox_events")
+}
+
+model ProcessedEvent {
+  id           String   @id @default(uuid()) @map("_id")
+  eventId      String
+  consumerName String
+  processedAt  DateTime @default(now())
+
+  @@unique([eventId, consumerName])
+  @@map("processed_events")
+}
