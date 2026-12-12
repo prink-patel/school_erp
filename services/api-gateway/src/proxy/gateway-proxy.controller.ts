@@ -29,8 +29,28 @@ export class GatewayProxyController {
     process.env.IDENTITY_SERVICE_URL ?? 'http://localhost:4001';
   private readonly tenantSchoolUrl =
     process.env.TENANT_SCHOOL_SERVICE_URL ?? 'http://localhost:4002';
+  private readonly admissionsStudentUrl =
+    process.env.ADMISSIONS_STUDENT_SERVICE_URL ?? 'http://localhost:4003';
+  private readonly academicUrl =
+    process.env.ACADEMIC_SERVICE_URL ?? 'http://localhost:4004';
+  private readonly documentUrl =
+    process.env.DOCUMENT_SERVICE_URL ?? 'http://localhost:4005';
 
-  @All(['auth/*', 'users', 'users/*', 'tenants', 'tenants/*', 'schools', 'schools/*'])
+  @All([
+    'auth/*',
+    'users',
+    'users/*',
+    'tenants',
+    'tenants/*',
+    'schools',
+    'schools/*',
+    'admissions/*',
+    'students',
+    'students/*',
+    'academics/*',
+    'documents',
+    'documents/*',
+  ])
   async proxy(@Req() req: Request, @Res() res: Response): Promise<void> {
     const correlationId =
       (req.headers['x-correlation-id'] as string | undefined) ?? randomUUID();
@@ -41,7 +61,8 @@ export class GatewayProxyController {
       'x-correlation-id': correlationId,
     };
 
-    if (!PUBLIC_PATHS.has(req.path)) {
+    const isSignedDownload = /^\/api\/v1\/documents\/[^/]+\/download$/.test(req.path);
+    if (!PUBLIC_PATHS.has(req.path) && !isSignedDownload) {
       const authHeader = req.headers.authorization;
       if (!authHeader?.startsWith('Bearer ')) {
         throw new UnauthorizedException({
@@ -68,7 +89,8 @@ export class GatewayProxyController {
       forwardHeaders['x-user-id'] = claims.sub;
 
       const requestedTenantId = req.headers['x-tenant-id'] as string | undefined;
-      const requiresTenant = !req.path.startsWith('/api/v1/auth/me') && !req.path.startsWith('/api/v1/tenants');
+      const requiresTenant =
+        !req.path.startsWith('/api/v1/auth/me') && !req.path.startsWith('/api/v1/tenants');
       if (requiresTenant || requestedTenantId) {
         const tenantCheck = verifyTenantMembership(claims.memberships ?? [], requestedTenantId);
         if (!tenantCheck.allowed) {
@@ -84,10 +106,19 @@ export class GatewayProxyController {
       }
     }
 
-    const targetBase =
-      downstreamPath.startsWith('/auth') || downstreamPath.startsWith('/users')
-        ? this.identityUrl
-        : this.tenantSchoolUrl;
+    let targetBase = this.tenantSchoolUrl;
+    if (downstreamPath.startsWith('/auth') || downstreamPath.startsWith('/users')) {
+      targetBase = this.identityUrl;
+    } else if (
+      downstreamPath.startsWith('/admissions') ||
+      downstreamPath.startsWith('/students')
+    ) {
+      targetBase = this.admissionsStudentUrl;
+    } else if (downstreamPath.startsWith('/academics')) {
+      targetBase = this.academicUrl;
+    } else if (downstreamPath.startsWith('/documents')) {
+      targetBase = this.documentUrl;
+    }
 
     const targetUrl = `${targetBase}${downstreamPath}`;
     const hasBody = !['GET', 'HEAD'].includes(req.method.toUpperCase());
@@ -98,10 +129,10 @@ export class GatewayProxyController {
       body: hasBody ? JSON.stringify(req.body ?? {}) : undefined,
     });
 
-    const text = await upstream.text();
+    const buffer = Buffer.from(await upstream.arrayBuffer());
     res.status(upstream.status);
     res.setHeader('x-correlation-id', correlationId);
     res.setHeader('content-type', upstream.headers.get('content-type') ?? 'application/json');
-    res.send(text);
+    res.send(buffer);
   }
 }

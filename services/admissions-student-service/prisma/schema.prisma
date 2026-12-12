@@ -1,0 +1,145 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../node_modules/.prisma/admissions-student-client"
+}
+
+datasource db {
+  provider = "mongodb"
+  url      = env("ADMISSIONS_STUDENT_DATABASE_URL")
+}
+
+model Enquiry {
+  id             String   @id @default(uuid()) @map("_id")
+  tenantId       String
+  schoolId       String
+  campusId       String?
+  studentName    String
+  targetClassId  String
+  guardianName   String
+  guardianPhone  String
+  guardianEmail  String?
+  source         String   @default("WALK_IN") // WALK_IN | WEB | REFERRAL
+  status         String   @default("NEW")     // NEW | FOLLOW_UP | CONVERTED | CLOSED
+  notes          String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([tenantId, schoolId, status])
+  @@map("enquiries")
+}
+
+model AdmissionApplication {
+  id                String   @id @default(uuid()) @map("_id")
+  tenantId          String
+  schoolId          String
+  campusId          String?
+  enquiryId         String?
+  applicationNumber String
+  academicYearId    String
+  targetClassId     String
+  studentFullName   String
+  dateOfBirth       DateTime
+  gender            String
+  guardianName      String
+  guardianRelation  String   @default("FATHER")
+  guardianPhone     String
+  guardianEmail     String?
+  status            String   @default("SUBMITTED") // SUBMITTED | DOCS_VERIFIED | APPROVED | REJECTED
+  approvedStudentId String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@unique([tenantId, applicationNumber])
+  @@index([tenantId, schoolId, status])
+  @@map("applications")
+}
+
+model Student {
+  id               String               @id @default(uuid()) @map("_id")
+  tenantId         String
+  schoolId         String
+  campusId         String?
+  admissionNumber  String
+  fullName         String
+  dateOfBirth      DateTime
+  gender           String
+  status           String               @default("ACTIVE") // ACTIVE | WITHDRAWN | ALUMNI
+  currentClassId   String
+  currentSectionId String?
+  academicYearId   String
+  createdAt        DateTime             @default(now())
+  updatedAt        DateTime             @updatedAt
+  guardians        StudentGuardian[]
+  tcs              TransferCertificate[]
+
+  @@unique([tenantId, admissionNumber])
+  @@index([tenantId, schoolId, status])
+  @@map("students")
+}
+
+model Guardian {
+  id        String            @id @default(uuid()) @map("_id")
+  tenantId  String
+  fullName  String
+  phone     String
+  email     String?
+  createdAt DateTime          @default(now())
+  updatedAt DateTime          @updatedAt
+  students  StudentGuardian[]
+
+  @@index([tenantId, phone])
+  @@map("guardians")
+}
+
+model StudentGuardian {
+  id         String   @id @default(uuid()) @map("_id")
+  tenantId   String
+  studentId  String
+  guardianId String
+  relation   String
+  isPrimary  Boolean  @default(true)
+  student    Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  guardian   Guardian @relation(fields: [guardianId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, guardianId])
+  @@index([tenantId])
+  @@map("student_guardians")
+}
+
+model TransferCertificate {
+  id           String   @id @default(uuid()) @map("_id")
+  tenantId     String
+  schoolId     String
+  studentId    String
+  tcNumber     String
+  reason       String
+  issuedDate   DateTime @default(now())
+  issuedBy     String
+  student      Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, tcNumber])
+  @@index([tenantId, studentId])
+  @@map("transfer_certificates")
+}
+
+model OutboxEvent {
+  id          String    @id @default(uuid()) @map("_id")
+  eventType   String
+  tenantId    String
+  payload     Json
+  publishedAt DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([publishedAt, createdAt])
+  @@map("outbox_events")
+}
+
+model ProcessedEvent {
+  id           String   @id @default(uuid()) @map("_id")
+  eventId      String
+  consumerName String
+  processedAt  DateTime @default(now())
+
+  @@unique([eventId, consumerName])
+  @@map("processed_events")
+}

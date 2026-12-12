@@ -1,0 +1,104 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../node_modules/.prisma/academic-client"
+}
+
+datasource db {
+  provider = "mongodb"
+  url      = env("ACADEMIC_DATABASE_URL")
+}
+
+model AcademicYear {
+  id        String       @id @default(uuid()) @map("_id")
+  tenantId  String
+  schoolId  String
+  name      String       // e.g. "2026-27"
+  startDate DateTime
+  endDate   DateTime
+  isCurrent Boolean      @default(false)
+  isClosed  Boolean      @default(false)
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+  classes   ClassGrade[]
+
+  @@unique([schoolId, name])
+  @@index([tenantId, schoolId])
+  @@map("academic_years")
+}
+
+model ClassGrade {
+  id             String       @id @default(uuid()) @map("_id")
+  tenantId       String
+  schoolId       String
+  academicYearId String
+  name           String       // e.g. "Grade 1", "Class 10"
+  sortOrder      Int          @default(1)
+  boardType      String       @default("CBSE")
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  academicYear   AcademicYear @relation(fields: [academicYearId], references: [id], onDelete: Cascade)
+  sections       Section[]
+
+  @@unique([academicYearId, name])
+  @@index([tenantId, schoolId])
+  @@map("classes")
+}
+
+model Section {
+  id             String              @id @default(uuid()) @map("_id")
+  tenantId       String
+  schoolId       String
+  classId        String
+  name           String              // e.g. "A", "B"
+  capacity       Int                 @default(40)
+  classTeacherId String?
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+  classGrade     ClassGrade          @relation(fields: [classId], references: [id], onDelete: Cascade)
+  enrollments    StudentEnrollment[]
+
+  @@unique([classId, name])
+  @@index([tenantId, schoolId])
+  @@map("sections")
+}
+
+model StudentEnrollment {
+  id             String   @id @default(uuid()) @map("_id")
+  tenantId       String
+  schoolId       String
+  studentId      String
+  academicYearId String
+  classId        String
+  sectionId      String?
+  rollNumber     Int?
+  status         String   @default("ACTIVE") // ACTIVE | PROMOTED | WITHDRAWN
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  section        Section? @relation(fields: [sectionId], references: [id])
+
+  @@unique([studentId, academicYearId])
+  @@index([tenantId, schoolId, classId])
+  @@map("student_enrollments")
+}
+
+model OutboxEvent {
+  id          String    @id @default(uuid()) @map("_id")
+  eventType   String
+  tenantId    String
+  payload     Json
+  publishedAt DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([publishedAt, createdAt])
+  @@map("outbox_events")
+}
+
+model ProcessedEvent {
+  id           String   @id @default(uuid()) @map("_id")
+  eventId      String
+  consumerName String
+  processedAt  DateTime @default(now())
+
+  @@unique([eventId, consumerName])
+  @@map("processed_events")
+}

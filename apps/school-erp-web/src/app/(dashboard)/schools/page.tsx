@@ -105,6 +105,9 @@ export default function SchoolsPage() {
       }}
       navItems={[
         { label: 'Schools & Campuses', href: '/schools', active: true },
+        { label: 'Academics', href: '/academics' },
+        { label: 'Admissions', href: '/admissions' },
+        { label: 'Students', href: '/students' },
       ]}
     >
       <div className="mx-auto max-w-6xl space-y-6">

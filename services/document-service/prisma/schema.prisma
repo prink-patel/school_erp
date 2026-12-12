@@ -1,0 +1,52 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../node_modules/.prisma/document-client"
+}
+
+datasource db {
+  provider = "mongodb"
+  url      = env("DOCUMENT_DATABASE_URL")
+}
+
+model DocumentRecord {
+  id          String    @id @default(uuid()) @map("_id")
+  tenantId    String
+  schoolId    String?
+  ownerType   String    // STUDENT | APPLICATION | EMPLOYEE | SCHOOL
+  ownerId     String
+  category    String    // BIRTH_CERTIFICATE | PHOTO | TC | MARKSHEET | ID_CARD
+  fileName    String
+  mimeType    String
+  sizeBytes   Int
+  storageKey  String    @unique
+  isVerified  Boolean   @default(false)
+  uploadedBy  String
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  deletedAt   DateTime?
+
+  @@index([tenantId, ownerType, ownerId])
+  @@map("documents")
+}
+
+model OutboxEvent {
+  id          String    @id @default(uuid()) @map("_id")
+  eventType   String
+  tenantId    String
+  payload     Json
+  publishedAt DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([publishedAt, createdAt])
+  @@map("outbox_events")
+}
+
+model ProcessedEvent {
+  id           String   @id @default(uuid()) @map("_id")
+  eventId      String
+  consumerName String
+  processedAt  DateTime @default(now())
+
+  @@unique([eventId, consumerName])
+  @@map("processed_events")
+}

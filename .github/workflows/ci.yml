@@ -28,6 +28,9 @@ jobs:
         run: |
           pnpm --filter @shivvilon/identity-service prisma:generate
           pnpm --filter @shivvilon/tenant-school-service prisma:generate
+          pnpm --filter @shivvilon/admissions-student-service prisma:generate
+          pnpm --filter @shivvilon/academic-service prisma:generate
+          pnpm --filter @shivvilon/document-service prisma:generate
 
       - name: Build all apps, services & packages
         run: pnpm build
