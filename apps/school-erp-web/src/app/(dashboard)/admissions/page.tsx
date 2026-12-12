@@ -16,14 +16,30 @@ import {
 } from '@/lib/api';
 
 const enquiryFormSchema = z.object({
-  schoolId: z.string().min(1, 'School ID is required'),
-  studentName: z.string().trim().min(2).max(120),
-  targetClassId: z.string().min(1, 'Class ID is required'),
-  guardianName: z.string().trim().min(2).max(120),
+  schoolId: z.string().min(1, 'Please select or enter a School'),
+  studentName: z.string().trim().min(2, 'Student name is required').max(120),
+  targetClassId: z.string().trim().min(1, 'Target class is required'),
+  guardianName: z.string().trim().min(2, 'Guardian name is required').max(120),
   guardianPhone: indianPhoneSchema,
 });
 
 type EnquiryForm = z.infer<typeof enquiryFormSchema>;
+
+interface SchoolItem {
+  id: string;
+  name: string;
+  code: string;
+}
+
+interface EnquiryItem {
+  id: string;
+  schoolId: string;
+  studentName: string;
+  targetClassId: string;
+  guardianName: string;
+  guardianPhone: string;
+  status: string;
+}
 
 interface ApplicationItem {
   id: string;
@@ -36,6 +52,8 @@ interface ApplicationItem {
 
 export default function AdmissionsPage() {
   const router = useRouter();
+  const [schools, setSchools] = useState<SchoolItem[]>([]);
+  const [enquiries, setEnquiries] = useState<EnquiryItem[]>([]);
   const [applications, setApplications] = useState<ApplicationItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -46,27 +64,39 @@ export default function AdmissionsPage() {
     register,
     handleSubmit,
     reset,
+    setValue,
     formState: { errors, isSubmitting },
   } = useForm<EnquiryForm>({
     resolver: zodResolver(enquiryFormSchema),
+    defaultValues: { targetClassId: 'GRADE-1' },
   });
 
-  const loadApplications = useCallback(async () => {
+  const loadData = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const res = await schoolErpApi.get<ApplicationItem[]>('/admissions/applications');
-      setApplications(Array.isArray(res) ? res : []);
+      const [schoolsRes, enquiriesRes, appsRes] = await Promise.all([
+        schoolErpApi.get<SchoolItem[]>('/schools'),
+        schoolErpApi.get<EnquiryItem[]>('/admissions/enquiries'),
+        schoolErpApi.get<ApplicationItem[]>('/admissions/applications'),
+      ]);
+      const schoolList = Array.isArray(schoolsRes) ? schoolsRes : [];
+      setSchools(schoolList);
+      if (schoolList[0]?.id) {
+        setValue('schoolId', schoolList[0].id);
+      }
+      setEnquiries(Array.isArray(enquiriesRes) ? enquiriesRes : []);
+      setApplications(Array.isArray(appsRes) ? appsRes : []);
     } catch (err) {
       if (err instanceof ApiClientError && err.status === 401) {
         router.push('/login');
         return;
       }
-      setError(err instanceof Error ? err.message : 'Failed to load applications');
+      setError(err instanceof Error ? err.message : 'Failed to load admissions data');
     } finally {
       setLoading(false);
     }
-  }, [router]);
+  }, [router, setValue]);
 
   useEffect(() => {
     if (!getStoredAccessToken()) {
@@ -74,18 +104,41 @@ export default function AdmissionsPage() {
       return;
     }
     setUserEmail(getStoredUserEmail() ?? undefined);
-    void loadApplications();
-  }, [loadApplications, router]);
+    void loadData();
+  }, [loadData, router]);
 
   const onCreateEnquiry = async (values: EnquiryForm) => {
     setError(null);
     setSuccessMsg(null);
     try {
       await schoolErpApi.post('/admissions/enquiries', values);
-      setSuccessMsg(`Enquiry captured for ${values.studentName}.`);
-      reset();
+      setSuccessMsg(`Enquiry captured successfully for "${values.studentName}".`);
+      reset({ schoolId: values.schoolId, targetClassId: 'GRADE-1' });
+      await loadData();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to capture enquiry');
+    }
+  };
+
+  const onConvertToApplication = async (enq: EnquiryItem) => {
+    setError(null);
+    setSuccessMsg(null);
+    try {
+      await schoolErpApi.post('/admissions/applications', {
+        schoolId: enq.schoolId,
+        enquiryId: enq.id,
+        academicYearId: '2026-27',
+        targetClassId: enq.targetClassId,
+        studentFullName: enq.studentName,
+        dateOfBirth: '2019-05-15',
+        gender: 'MALE',
+        guardianName: enq.guardianName,
+        guardianPhone: enq.guardianPhone,
+      });
+      setSuccessMsg(`Application submitted for "${enq.studentName}".`);
+      await loadData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to convert enquiry');
     }
   };
 
@@ -95,7 +148,7 @@ export default function AdmissionsPage() {
     try {
       await schoolErpApi.post(`/admissions/applications/${applicationId}/approve`, {});
       setSuccessMsg('Application approved and Student profile created.');
-      await loadApplications();
+      await loadData();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to approve application');
     }
@@ -124,7 +177,7 @@ export default function AdmissionsPage() {
       <div className="mx-auto max-w-6xl space-y-6">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900">Admissions</h1>
-          <p className="text-sm text-slate-500">Capture enquiries and approve student admission applications.</p>
+          <p className="text-sm text-slate-500">Capture enquiries, convert to applications, and approve student admissions.</p>
         </div>
 
         {successMsg && (
@@ -141,9 +194,31 @@ export default function AdmissionsPage() {
         <div className="grid gap-6 lg:grid-cols-3">
           <Card title="New Admission Enquiry" className="lg:col-span-1">
             <form onSubmit={handleSubmit(onCreateEnquiry)} className="space-y-3.5">
-              <InputField label="School ID" placeholder="School UUID" error={errors.schoolId?.message} {...register('schoolId')} />
+              {schools.length > 0 ? (
+                <div className="space-y-1.5">
+                  <label htmlFor="schoolId" className="block text-sm font-medium text-slate-700">
+                    School
+                  </label>
+                  <select
+                    id="schoolId"
+                    className="block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                    {...register('schoolId')}
+                  >
+                    {schools.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name} ({s.code})
+                      </option>
+                    ))}
+                  </select>
+                  {errors.schoolId?.message && (
+                    <p className="text-xs text-rose-600">{errors.schoolId.message}</p>
+                  )}
+                </div>
+              ) : (
+                <InputField label="School ID" placeholder="Create a school first or paste ID" error={errors.schoolId?.message} {...register('schoolId')} />
+              )}
               <InputField label="Student Name" placeholder="Aarav Mehta" error={errors.studentName?.message} {...register('studentName')} />
-              <InputField label="Target Class ID" placeholder="Class UUID" error={errors.targetClassId?.message} {...register('targetClassId')} />
+              <InputField label="Target Class" placeholder="GRADE-1" error={errors.targetClassId?.message} {...register('targetClassId')} />
               <InputField label="Guardian Name" placeholder="Kiran Mehta" error={errors.guardianName?.message} {...register('guardianName')} />
               <InputField label="Guardian Mobile" placeholder="9876543210" error={errors.guardianPhone?.message} {...register('guardianPhone')} />
               <Button type="submit" isLoading={isSubmitting} className="w-full">
@@ -152,44 +227,79 @@ export default function AdmissionsPage() {
             </form>
           </Card>
 
-          <Card title="Admission Applications" className="lg:col-span-2">
-            {loading ? (
-              <div className="space-y-3">
-                <div className="h-12 animate-pulse rounded-md bg-slate-100" />
-                <div className="h-12 animate-pulse rounded-md bg-slate-100" />
-              </div>
-            ) : applications.length === 0 ? (
-              <EmptyState
-                title="No applications submitted yet"
-                description="Submitted admission applications will appear here for verification and approval."
-              />
-            ) : (
-              <div className="divide-y divide-slate-200">
-                {applications.map((app) => (
-                  <div key={app.id} className="flex items-center justify-between py-3">
-                    <div>
-                      <div className="font-medium text-slate-900">{app.studentFullName}</div>
-                      <div className="text-xs text-slate-500">
-                        {app.applicationNumber} • {app.guardianName} ({app.guardianPhone})
+          <div className="space-y-6 lg:col-span-2">
+            <Card title="Captured Enquiries">
+              {loading ? (
+                <div className="h-16 animate-pulse rounded-md bg-slate-100" />
+              ) : enquiries.length === 0 ? (
+                <EmptyState
+                  title="No enquiries captured yet"
+                  description="Fill out the form on the left to capture your first admission enquiry."
+                />
+              ) : (
+                <div className="divide-y divide-slate-200">
+                  {enquiries.map((enq) => (
+                    <div key={enq.id} className="flex items-center justify-between py-3">
+                      <div>
+                        <div className="font-medium text-slate-900">{enq.studentName}</div>
+                        <div className="text-xs text-slate-500">
+                          Class: {enq.targetClassId} • {enq.guardianName} ({enq.guardianPhone})
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <Badge tone={enq.status === 'CONVERTED' ? 'success' : 'info'}>{enq.status}</Badge>
+                        {enq.status !== 'CONVERTED' && (
+                          <Button
+                            variant="secondary"
+                            onClick={() => void onConvertToApplication(enq)}
+                            className="px-3 py-1.5 text-xs"
+                          >
+                            Convert to Application
+                          </Button>
+                        )}
                       </div>
                     </div>
-                    <div className="flex items-center gap-2">
-                      <Badge tone={app.status === 'APPROVED' ? 'success' : 'warning'}>{app.status}</Badge>
-                      {app.status !== 'APPROVED' && (
-                        <Button
-                          variant="primary"
-                          onClick={() => void onApprove(app.id)}
-                          className="px-3 py-1.5 text-xs"
-                        >
-                          Approve
-                        </Button>
-                      )}
+                  ))}
+                </div>
+              )}
+            </Card>
+
+            <Card title="Admission Applications">
+              {loading ? (
+                <div className="h-16 animate-pulse rounded-md bg-slate-100" />
+              ) : applications.length === 0 ? (
+                <EmptyState
+                  title="No applications submitted yet"
+                  description="Convert a captured enquiry above to submit an admission application."
+                />
+              ) : (
+                <div className="divide-y divide-slate-200">
+                  {applications.map((app) => (
+                    <div key={app.id} className="flex items-center justify-between py-3">
+                      <div>
+                        <div className="font-medium text-slate-900">{app.studentFullName}</div>
+                        <div className="text-xs text-slate-500">
+                          {app.applicationNumber} • {app.guardianName} ({app.guardianPhone})
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <Badge tone={app.status === 'APPROVED' ? 'success' : 'warning'}>{app.status}</Badge>
+                        {app.status !== 'APPROVED' && (
+                          <Button
+                            variant="primary"
+                            onClick={() => void onApprove(app.id)}
+                            className="px-3 py-1.5 text-xs"
+                          >
+                            Approve
+                          </Button>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </Card>
+                  ))}
+                </div>
+              )}
+            </Card>
+          </div>
         </div>
       </div>
     </DashboardShell>
