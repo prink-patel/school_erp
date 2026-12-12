@@ -43,6 +43,10 @@ export class GatewayProxyController {
     process.env.INTEGRATION_SERVICE_URL ?? 'http://localhost:4008';
   private readonly examinationUrl =
     process.env.EXAMINATION_SERVICE_URL ?? 'http://localhost:4009';
+  private readonly communicationUrl =
+    process.env.COMMUNICATION_SERVICE_URL ?? 'http://localhost:4010';
+  private readonly notificationUrl =
+    process.env.NOTIFICATION_SERVICE_URL ?? 'http://localhost:4011';
 
   @All([
     'auth/*',
@@ -60,6 +64,8 @@ export class GatewayProxyController {
     'finance/*',
     'exams',
     'exams/*',
+    'communications/*',
+    'notifications/*',
     'integrations/*',
     'documents',
     'documents/*',
@@ -136,6 +142,10 @@ export class GatewayProxyController {
       targetBase = this.feesFinanceUrl;
     } else if (downstreamPath.startsWith('/exams')) {
       targetBase = this.examinationUrl;
+    } else if (downstreamPath.startsWith('/communications')) {
+      targetBase = this.communicationUrl;
+    } else if (downstreamPath.startsWith('/notifications')) {
+      targetBase = this.notificationUrl;
     } else if (downstreamPath.startsWith('/integrations')) {
       targetBase = this.integrationUrl;
     } else if (downstreamPath.startsWith('/documents')) {

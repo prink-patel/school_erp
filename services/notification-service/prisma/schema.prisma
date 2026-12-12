@@ -1,0 +1,36 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../node_modules/.prisma/notification-client"
+}
+
+datasource db {
+  provider = "mongodb"
+  url      = env("NOTIFICATION_DATABASE_URL")
+}
+
+model NotificationJob {
+  id           String   @id @default(uuid()) @map("_id")
+  tenantId     String
+  channel      String   // MSG91_SMS | MSG91_WHATSAPP | EMAIL | PUSH
+  recipient    String
+  templateId   String
+  variables    Json
+  status       String   @default("QUEUED") // QUEUED | SENT | FAILED
+  providerRef  String?
+  errorMessage String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([tenantId, status, createdAt])
+  @@map("notification_jobs")
+}
+
+model ProcessedEvent {
+  id           String   @id @default(uuid()) @map("_id")
+  eventId      String
+  consumerName String
+  processedAt  DateTime @default(now())
+
+  @@unique([eventId, consumerName])
+  @@map("processed_events")
+}

@@ -1,0 +1,80 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../node_modules/.prisma/communication-client"
+}
+
+datasource db {
+  provider = "mongodb"
+  url      = env("COMMUNICATION_DATABASE_URL")
+}
+
+model Notice {
+  id           String   @id @default(uuid()) @map("_id")
+  tenantId     String
+  schoolId     String
+  title        String
+  body         String
+  targetScope  String   @default("SCHOOL") // SCHOOL | CLASS | SECTION
+  targetId     String?
+  publishedBy  String
+  publishedAt  DateTime @default(now())
+
+  @@index([tenantId, schoolId, publishedAt])
+  @@map("notices")
+}
+
+model MessageThread {
+  id          String    @id @default(uuid()) @map("_id")
+  tenantId    String
+  schoolId    String
+  studentId   String
+  teacherId   String
+  guardianId  String
+  subject     String
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  messages    Message[]
+
+  @@index([tenantId, teacherId])
+  @@index([tenantId, guardianId])
+  @@map("message_threads")
+}
+
+model Message {
+  id        String        @id @default(uuid()) @map("_id")
+  tenantId  String
+  threadId  String
+  senderId  String
+  body      String
+  sentAt    DateTime      @default(now())
+  thread    MessageThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
+
+  @@index([threadId, sentAt])
+  @@map("messages")
+}
+
+model CalendarEvent {
+  id        String   @id @default(uuid()) @map("_id")
+  tenantId  String
+  schoolId  String
+  title     String
+  eventType String   @default("EVENT") // HOLIDAY | EXAM | EVENT | PTM
+  startDate DateTime
+  endDate   DateTime
+  createdAt DateTime @default(now())
+
+  @@index([tenantId, schoolId, startDate])
+  @@map("calendar_events")
+}
+
+model OutboxEvent {
+  id          String    @id @default(uuid()) @map("_id")
+  eventType   String
+  tenantId    String
+  payload     Json
+  publishedAt DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([publishedAt, createdAt])
+  @@map("outbox_events")
+}
