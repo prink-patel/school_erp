@@ -113,6 +113,7 @@ export default function FinancePage() {
         { label: 'Students', href: '/students' },
         { label: 'Attendance & Leaves', href: '/attendance' },
         { label: 'Fees & Finance', href: '/finance', active: true },
+        { label: 'Examinations', href: '/examinations' },
       ]}
     >
       <div className="mx-auto max-w-6xl space-y-6">

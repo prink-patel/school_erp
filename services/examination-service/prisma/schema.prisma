@@ -1,0 +1,105 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../node_modules/.prisma/examination-client"
+}
+
+datasource db {
+  provider = "mongodb"
+  url      = env("EXAMINATION_DATABASE_URL")
+}
+
+model Exam {
+  id             String        @id @default(uuid()) @map("_id")
+  tenantId       String
+  schoolId       String
+  academicYearId String
+  name           String        // e.g. "Half-Yearly Exam 2026"
+  examType       String        // UNIT_TEST | TERM | HALF_YEARLY | ANNUAL
+  boardType      String        @default("CBSE")
+  status         String        @default("DRAFT") // DRAFT | MARKS_LOCKED | APPROVED | PUBLISHED
+  publishedAt    DateTime?
+  publishedBy    String?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  subjects       ExamSubject[]
+
+  @@index([tenantId, schoolId, academicYearId])
+  @@map("exams")
+}
+
+model ExamSubject {
+  id           String      @id @default(uuid()) @map("_id")
+  tenantId     String
+  examId       String
+  classId      String
+  subjectId    String
+  maxMarks     Int
+  passingMarks Int
+  examDate     DateTime?
+  exam         Exam        @relation(fields: [examId], references: [id], onDelete: Cascade)
+  marks        MarkEntry[]
+
+  @@unique([examId, classId, subjectId])
+  @@index([tenantId])
+  @@map("exam_subjects")
+}
+
+model MarkEntry {
+  id             String      @id @default(uuid()) @map("_id")
+  tenantId       String
+  examSubjectId  String
+  studentId      String
+  theoryMarks    Int         @default(0)
+  practicalMarks Int         @default(0)
+  internalMarks  Int         @default(0)
+  totalMarks     Int
+  isAbsent       Boolean     @default(false)
+  enteredBy      String
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+  examSubject    ExamSubject @relation(fields: [examSubjectId], references: [id], onDelete: Cascade)
+
+  @@unique([examSubjectId, studentId])
+  @@index([tenantId, studentId])
+  @@map("mark_entries")
+}
+
+model PublishedResult {
+  id             String   @id @default(uuid()) @map("_id")
+  tenantId       String
+  examId         String
+  studentId      String
+  totalObtained  Int
+  totalMax       Int
+  percentage     Float
+  overallGrade   String
+  resultStatus   String   // PASS | COMPARTMENT | FAIL
+  snapshotJson   Json
+  publishedAt    DateTime @default(now())
+
+  @@unique([examId, studentId])
+  @@index([tenantId, studentId])
+  @@map("published_results")
+}
+
+model OutboxEvent {
+  id          String    @id @default(uuid()) @map("_id")
+  eventType   String
+  tenantId    String
+  payload     Json
+  publishedAt DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([publishedAt, createdAt])
+  @@map("outbox_events")
+}
+
+model ProcessedEvent {
+  id           String   @id @default(uuid()) @map("_id")
+  eventId      String
+  consumerName String
+  processedAt  DateTime @default(now())
+
+  @@unique([eventId, consumerName])
+  @@map("processed_events")
+}

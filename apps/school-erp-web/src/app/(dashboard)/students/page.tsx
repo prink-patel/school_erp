@@ -68,6 +68,7 @@ export default function StudentsPage() {
         { label: 'Students', href: '/students', active: true },
         { label: 'Attendance & Leaves', href: '/attendance' },
         { label: 'Fees & Finance', href: '/finance' },
+        { label: 'Examinations', href: '/examinations' },
       ]}
     >
       <div className="mx-auto max-w-6xl space-y-6">
