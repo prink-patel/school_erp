@@ -29,6 +29,11 @@ export class AdmissionsService {
     });
   }
 
+  async deleteEnquiry(tenantId: string, id: string) {
+    await this.prisma.enquiry.deleteMany({ where: { id, tenantId } });
+    return { deleted: true };
+  }
+
   async submitApplication(input: {
     tenantId: string;
     schoolId: string;

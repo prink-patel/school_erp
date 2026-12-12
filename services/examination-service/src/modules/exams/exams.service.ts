@@ -27,6 +27,21 @@ export class ExamsService {
     });
   }
 
+  async deleteExam(tenantId: string, examId: string) {
+    const exam = await this.prisma.exam.findFirst({ where: { id: examId, tenantId } });
+    if (!exam) {
+      throw new NotFoundException({ code: 'EXAM_NOT_FOUND', message: 'Exam not found' });
+    }
+    if (exam.status === 'PUBLISHED') {
+      throw new BadRequestException({
+        code: 'CANNOT_DELETE_PUBLISHED',
+        message: 'Published exams are immutable and cannot be deleted',
+      });
+    }
+    await this.prisma.exam.delete({ where: { id: exam.id } });
+    return { deleted: true };
+  }
+
   async addExamSubject(input: {
     tenantId: string;
     examId: string;

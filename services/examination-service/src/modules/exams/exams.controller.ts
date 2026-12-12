@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Headers, Param, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Headers, Param, Post, Query } from '@nestjs/common';
 import type { BoardType } from '@shivvilon/shared-types';
 import { z } from 'zod';
 import { ExamsService } from './exams.service.js';
@@ -49,6 +49,11 @@ export class ExamsController {
   @Get()
   list(@Headers('x-tenant-id') tenantId: string, @Query('schoolId') schoolId?: string) {
     return this.examsService.listExams(tenantId, schoolId);
+  }
+
+  @Delete(':examId')
+  deleteExam(@Headers('x-tenant-id') tenantId: string, @Param('examId') examId: string) {
+    return this.examsService.deleteExam(tenantId, examId);
   }
 
   @Post(':examId/subjects')

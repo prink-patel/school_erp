@@ -143,6 +143,31 @@ export class TenantsService {
     });
   }
 
+  async updateSchool(
+    tenantId: string,
+    schoolId: string,
+    data: { name?: string; primaryBoard?: BoardType; affiliationNo?: string },
+  ) {
+    const existing = await this.prisma.school.findFirst({
+      where: { id: schoolId, tenantId },
+    });
+    if (!existing) {
+      throw new NotFoundException({ code: 'SCHOOL_NOT_FOUND', message: 'School not found' });
+    }
+    return this.prisma.school.update({ where: { id: schoolId }, data });
+  }
+
+  async deleteSchool(tenantId: string, schoolId: string) {
+    const existing = await this.prisma.school.findFirst({
+      where: { id: schoolId, tenantId },
+    });
+    if (!existing) {
+      throw new NotFoundException({ code: 'SCHOOL_NOT_FOUND', message: 'School not found' });
+    }
+    await this.prisma.school.delete({ where: { id: schoolId } });
+    return { deleted: true };
+  }
+
   async createCampus(input: {
     tenantId: string;
     schoolId: string;

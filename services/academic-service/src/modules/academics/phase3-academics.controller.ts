@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Headers, Param, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Headers, Param, Patch, Post, Query } from '@nestjs/common';
 import type { BoardType } from '@shivvilon/shared-types';
 import { z } from 'zod';
 import { CurriculumTimetableService } from './curriculum-timetable.service.js';
@@ -57,6 +57,20 @@ export class Phase3AcademicsController {
     @Query('schoolId') schoolId?: string,
   ) {
     return this.curriculumService.listSubjects(tenantId, schoolId);
+  }
+
+  @Patch('subjects/:id')
+  updateSubject(
+    @Headers('x-tenant-id') tenantId: string,
+    @Param('id') id: string,
+    @Body() body: { name?: string; category?: string },
+  ) {
+    return this.curriculumService.updateSubject(tenantId, id, body);
+  }
+
+  @Delete('subjects/:id')
+  deleteSubject(@Headers('x-tenant-id') tenantId: string, @Param('id') id: string) {
+    return this.curriculumService.deleteSubject(tenantId, id);
   }
 
   @Post('timetable')

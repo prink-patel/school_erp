@@ -25,6 +25,19 @@ export class CurriculumTimetableService {
     });
   }
 
+  async updateSubject(
+    tenantId: string,
+    id: string,
+    data: { name?: string; category?: string },
+  ) {
+    return this.prisma.subject.updateMany({ where: { id, tenantId }, data });
+  }
+
+  async deleteSubject(tenantId: string, id: string) {
+    await this.prisma.subject.deleteMany({ where: { id, tenantId } });
+    return { deleted: true };
+  }
+
   createCurriculumUnit(input: {
     tenantId: string;
     schoolId: string;

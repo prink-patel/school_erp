@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Headers, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Headers, Param, Patch, Post, Query } from '@nestjs/common';
 import type { UserRole } from '@shivvilon/shared-types';
 import { indianPhoneSchema, paginationQuerySchema } from '@shivvilon/validation';
 import { z } from 'zod';
@@ -57,5 +57,32 @@ export class UsersController {
     query: z.infer<typeof paginationQuerySchema>,
   ) {
     return this.usersService.listTenantUsers(tenantId, query.page, query.limit);
+  }
+
+  @Patch(':id')
+  update(
+    @Headers('x-tenant-id') tenantId: string,
+    @Param('id') userId: string,
+    @Body()
+    body: {
+      fullName?: string;
+      phone?: string;
+      role?: UserRole;
+      newPassword?: string;
+    },
+  ) {
+    return this.usersService.updateTenantUser({
+      tenantId,
+      userId,
+      fullName: body.fullName,
+      phone: body.phone,
+      role: body.role,
+      newPassword: body.newPassword,
+    });
+  }
+
+  @Delete(':id')
+  remove(@Headers('x-tenant-id') tenantId: string, @Param('id') userId: string) {
+    return this.usersService.removeTenantUser(tenantId, userId);
   }
 }

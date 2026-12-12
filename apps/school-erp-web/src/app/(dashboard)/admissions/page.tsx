@@ -142,6 +142,18 @@ export default function AdmissionsPage() {
     }
   };
 
+  const onDeleteEnquiry = async (id: string, studentName: string) => {
+    setError(null);
+    setSuccessMsg(null);
+    try {
+      await schoolErpApi.delete(`/admissions/enquiries/${id}`);
+      setSuccessMsg(`Enquiry for "${studentName}" deleted.`);
+      await loadData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to delete enquiry');
+    }
+  };
+
   const onApprove = async (applicationId: string) => {
     setError(null);
     setSuccessMsg(null);
@@ -258,6 +270,13 @@ export default function AdmissionsPage() {
                             Convert to Application
                           </Button>
                         )}
+                        <Button
+                          variant="danger"
+                          onClick={() => void onDeleteEnquiry(enq.id, enq.studentName)}
+                          className="px-2.5 py-1.5 text-xs"
+                        >
+                          Delete
+                        </Button>
                       </div>
                     </div>
                   ))}

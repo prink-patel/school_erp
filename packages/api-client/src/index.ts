@@ -85,4 +85,11 @@ export class ShivvilonApiClient {
       body: JSON.stringify(body),
     });
   }
+
+  delete<T>(
+    path: string,
+    options?: RequestInit & { tenantId?: string; accessToken?: string },
+  ) {
+    return this.request<T>(path, { ...options, method: 'DELETE' });
+  }
 }

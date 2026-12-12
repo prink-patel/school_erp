@@ -25,6 +25,19 @@ export class FinanceService {
     });
   }
 
+  async updateFeeStructure(
+    tenantId: string,
+    id: string,
+    data: { name?: string; totalPaise?: number },
+  ) {
+    return this.prisma.feeStructure.updateMany({ where: { id, tenantId }, data });
+  }
+
+  async deleteFeeStructure(tenantId: string, id: string) {
+    await this.prisma.feeStructure.deleteMany({ where: { id, tenantId } });
+    return { deleted: true };
+  }
+
   async assignStudentLedger(input: {
     tenantId: string;
     schoolId: string;

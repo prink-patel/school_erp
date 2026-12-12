@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Headers, Param, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Headers, Param, Post, Query } from '@nestjs/common';
 import { indianPhoneSchema } from '@shivvilon/validation';
 import { z } from 'zod';
 import { AdmissionsService } from './admissions.service.js';
@@ -46,6 +46,11 @@ export class AdmissionsController {
     @Query('schoolId') schoolId?: string,
   ) {
     return this.admissionsService.listEnquiries(tenantId, schoolId);
+  }
+
+  @Delete('enquiries/:id')
+  deleteEnquiry(@Headers('x-tenant-id') tenantId: string, @Param('id') id: string) {
+    return this.admissionsService.deleteEnquiry(tenantId, id);
   }
 
   @Post('applications')

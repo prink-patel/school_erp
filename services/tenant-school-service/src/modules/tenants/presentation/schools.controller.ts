@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Headers, Param, Post } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Headers, Param, Patch, Post } from '@nestjs/common';
 import type { BoardType } from '@shivvilon/shared-types';
 import { z } from 'zod';
 import { ZodValidationPipe } from '../../../common/zod-validation.pipe.js';
@@ -40,6 +40,20 @@ export class SchoolsController {
   @Get()
   listSchools(@Headers('x-tenant-id') tenantId: string) {
     return this.tenantsService.listSchools(tenantId);
+  }
+
+  @Patch(':id')
+  updateSchool(
+    @Headers('x-tenant-id') tenantId: string,
+    @Param('id') id: string,
+    @Body() body: { name?: string; primaryBoard?: BoardType; affiliationNo?: string },
+  ) {
+    return this.tenantsService.updateSchool(tenantId, id, body);
+  }
+
+  @Delete(':id')
+  deleteSchool(@Headers('x-tenant-id') tenantId: string, @Param('id') id: string) {
+    return this.tenantsService.deleteSchool(tenantId, id);
   }
 
   @Post(':schoolId/campuses')

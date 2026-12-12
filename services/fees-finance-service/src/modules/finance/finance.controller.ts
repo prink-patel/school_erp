@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { Body, Controller, Get, Headers, Param, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Headers, Param, Patch, Post, Query } from '@nestjs/common';
 import { paiseAmountSchema } from '@shivvilon/validation';
 import { z } from 'zod';
 import { FinanceService } from './finance.service.js';
@@ -45,6 +45,20 @@ export class FinanceController {
     @Query('schoolId') schoolId?: string,
   ) {
     return this.financeService.listFeeStructures(tenantId, schoolId);
+  }
+
+  @Patch('fee-structures/:id')
+  updateFeeStructure(
+    @Headers('x-tenant-id') tenantId: string,
+    @Param('id') id: string,
+    @Body() body: { name?: string; totalPaise?: number },
+  ) {
+    return this.financeService.updateFeeStructure(tenantId, id, body);
+  }
+
+  @Delete('fee-structures/:id')
+  deleteFeeStructure(@Headers('x-tenant-id') tenantId: string, @Param('id') id: string) {
+    return this.financeService.deleteFeeStructure(tenantId, id);
   }
 
   @Post('ledgers')

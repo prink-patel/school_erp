@@ -90,6 +90,60 @@ export class UsersService {
     };
   }
 
+  async updateTenantUser(input: {
+    tenantId: string;
+    userId: string;
+    fullName?: string;
+    phone?: string;
+    role?: UserRole;
+    newPassword?: string;
+  }) {
+    const assignment = await this.prisma.userRoleAssignment.findFirst({
+      where: { tenantId: input.tenantId, userId: input.userId, isActive: true },
+    });
+    if (!assignment) {
+      throw new ConflictException({
+        code: 'USER_NOT_IN_TENANT',
+        message: 'User does not belong to this tenant',
+      });
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      const userData: { fullName?: string; phone?: string; passwordHash?: string } = {};
+      if (input.fullName) userData.fullName = input.fullName;
+      if (input.phone !== undefined) userData.phone = input.phone;
+      if (input.newPassword) userData.passwordHash = await hashPassword(input.newPassword);
+
+      const user = await tx.user.update({
+        where: { id: input.userId },
+        data: userData,
+      });
+
+      const updatedAssignment = input.role
+        ? await tx.userRoleAssignment.update({
+            where: { id: assignment.id },
+            data: { role: input.role },
+          })
+        : assignment;
+
+      return {
+        id: user.id,
+        email: user.email,
+        fullName: user.fullName,
+        phone: user.phone,
+        role: updatedAssignment.role,
+      };
+    });
+  }
+
+  async removeTenantUser(tenantId: string, userId: string) {
+    await this.prisma.userRoleAssignment.updateMany({
+      where: { tenantId, userId, isActive: true },
+      data: { isActive: false },
+    });
+    return { deleted: true };
+  }
+
   /**
    * Idempotent handler for tenant.provisioned.v1 event.
    */

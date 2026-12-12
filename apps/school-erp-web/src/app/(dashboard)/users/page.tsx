@@ -66,7 +66,14 @@ export default function UsersPage() {
   const [schools, setSchools] = useState<SchoolItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [lastCredential, setLastCredential] = useState<{ email: string; password: string; role: string } | null>(null);
+  const [revealLastPassword, setRevealLastPassword] = useState(false);
+  const [editingUser, setEditingUser] = useState<TenantUserItem | null>(null);
+  const [editFullName, setEditFullName] = useState('');
+  const [editPhone, setEditPhone] = useState('');
+  const [editRole, setEditRole] = useState('TEACHER');
+  const [editNewPassword, setEditNewPassword] = useState('');
+  const [savingEdit, setSavingEdit] = useState(false);
   const [userEmail, setUserEmail] = useState<string | undefined>(undefined);
 
   const {
@@ -116,20 +123,62 @@ export default function UsersPage() {
 
   const onCreateUser = async (values: CreateUserForm) => {
     setError(null);
-    setSuccessMsg(null);
+    setLastCredential(null);
     try {
-      const payload = {
+      const created = await schoolErpApi.post<{ email: string }>('/users', {
         ...values,
         schoolId: values.schoolId || undefined,
-      };
-      const created = await schoolErpApi.post<{ email: string }>('/users', payload);
-      setSuccessMsg(
-        `Credentials created for "${created.email}" (${values.role}). They can now sign in on ${getPortalHint(values.role)}.`,
-      );
+      });
+      setLastCredential({ email: created.email, password: values.password, role: values.role });
+      setRevealLastPassword(false);
       reset({ role: values.role, schoolId: values.schoolId });
       await loadData();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to create user credentials');
+    }
+  };
+
+  const startEdit = (u: TenantUserItem) => {
+    setEditingUser(u);
+    setEditFullName(u.fullName);
+    setEditPhone(u.phone ?? '');
+    setEditRole(u.role);
+    setEditNewPassword('');
+  };
+
+  const onSaveEdit = async () => {
+    if (!editingUser) return;
+    setSavingEdit(true);
+    setError(null);
+    try {
+      await schoolErpApi.patch(`/users/${editingUser.id}`, {
+        fullName: editFullName,
+        phone: editPhone || undefined,
+        role: editRole,
+        ...(editNewPassword.length >= 8 ? { newPassword: editNewPassword } : {}),
+      });
+      if (editNewPassword.length >= 8) {
+        setLastCredential({ email: editingUser.email, password: editNewPassword, role: editRole });
+        setRevealLastPassword(false);
+      }
+      setEditingUser(null);
+      await loadData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to update user');
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
+  const onDeleteUser = async (userId: string, email: string) => {
+    setError(null);
+    try {
+      await schoolErpApi.delete(`/users/${userId}`);
+      if (editingUser?.id === userId) setEditingUser(null);
+      setLastCredential(null);
+      await loadData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : `Failed to remove ${email}`);
     }
   };
 
@@ -158,13 +207,25 @@ export default function UsersPage() {
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900">Users & Credentials</h1>
           <p className="text-sm text-slate-500">
-            Dynamically create and manage login credentials for Teachers, Parents, Students, and School Staff.
+            Create, edit, reset passwords, or remove login credentials for Teachers, Parents, Students, and Staff.
           </p>
         </div>
 
-        {successMsg && (
-          <div className="rounded-md border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-800">
-            {successMsg}
+        {lastCredential && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
+            <div>
+              <span className="font-semibold">Credentials saved for {lastCredential.email}</span> ({getPortalHint(lastCredential.role)}) — Password:{' '}
+              <code className="rounded bg-white px-2 py-0.5 font-mono text-xs">
+                {revealLastPassword ? lastCredential.password : '••••••••'}
+              </code>
+            </div>
+            <Button
+              variant="secondary"
+              onClick={() => setRevealLastPassword((p) => !p)}
+              className="px-3 py-1 text-xs"
+            >
+              {revealLastPassword ? 'Hide Password' : 'Show Password'}
+            </Button>
           </div>
         )}
         {error && (
@@ -174,16 +235,10 @@ export default function UsersPage() {
         )}
 
         <div className="grid gap-6 lg:grid-cols-3">
-          <Card
-            title="Create User Credentials"
-            description="Assign role & portal access"
-            className="lg:col-span-1"
-          >
+          <Card title="Create User Credentials" description="Assign role & portal access" className="lg:col-span-1">
             <form onSubmit={handleSubmit(onCreateUser)} className="space-y-3.5">
               <div className="space-y-1.5">
-                <label htmlFor="role" className="block text-sm font-medium text-slate-700">
-                  Role
-                </label>
+                <label htmlFor="role" className="block text-sm font-medium text-slate-700">Role</label>
                 <select
                   id="role"
                   className="block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
@@ -206,9 +261,7 @@ export default function UsersPage() {
 
               {schools.length > 0 && (
                 <div className="space-y-1.5">
-                  <label htmlFor="schoolId" className="block text-sm font-medium text-slate-700">
-                    School (Optional)
-                  </label>
+                  <label htmlFor="schoolId" className="block text-sm font-medium text-slate-700">School (Optional)</label>
                   <select
                     id="schoolId"
                     className="block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
@@ -216,9 +269,7 @@ export default function UsersPage() {
                   >
                     <option value="">All Schools in Organization</option>
                     {schools.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.name} ({s.code})
-                      </option>
+                      <option key={s.id} value={s.id}>{s.name} ({s.code})</option>
                     ))}
                   </select>
                 </div>
@@ -235,37 +286,79 @@ export default function UsersPage() {
             </form>
           </Card>
 
-          <Card
-            title="Active Users & Credentials"
-            description="All accounts provisioned under this school organization"
-            className="lg:col-span-2"
-          >
-            {loading ? (
-              <div className="space-y-3">
-                <div className="h-12 animate-pulse rounded-md bg-slate-100" />
-                <div className="h-12 animate-pulse rounded-md bg-slate-100" />
-              </div>
-            ) : users.length === 0 ? (
-              <EmptyState
-                title="No users found"
-                description="Create your first Teacher, Parent, Student, or Staff login on the left."
-              />
-            ) : (
-              <div className="divide-y divide-slate-200">
-                {users.map((u) => (
-                  <div key={u.id} className="flex items-center justify-between py-3">
-                    <div>
-                      <div className="font-medium text-slate-900">{u.fullName}</div>
-                      <div className="text-xs text-slate-500">
-                        {u.email} {u.phone ? `• ${u.phone}` : ''} • {getPortalHint(u.role)}
+          <div className="space-y-6 lg:col-span-2">
+            {editingUser && (
+              <Card title={`Edit Credentials: ${editingUser.email}`} description="Update details, role, or set a new password">
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <InputField label="Full Name" value={editFullName} onChange={(e) => setEditFullName(e.target.value)} />
+                  <InputField label="Mobile Number" value={editPhone} onChange={(e) => setEditPhone(e.target.value)} />
+                  <div className="space-y-1.5">
+                    <label className="block text-sm font-medium text-slate-700">Role</label>
+                    <select
+                      value={editRole}
+                      onChange={(e) => setEditRole(e.target.value)}
+                      className="block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
+                    >
+                      <option value="TEACHER">TEACHER</option>
+                      <option value="CLASS_TEACHER">CLASS_TEACHER</option>
+                      <option value="PARENT">PARENT</option>
+                      <option value="STUDENT">STUDENT</option>
+                      <option value="PRINCIPAL">PRINCIPAL</option>
+                      <option value="ADMINISTRATOR">ADMINISTRATOR</option>
+                      <option value="ACCOUNTANT">ACCOUNTANT</option>
+                      <option value="HR_MANAGER">HR_MANAGER</option>
+                    </select>
+                  </div>
+                  <InputField
+                    label="New Password (Optional, min 8 chars)"
+                    type="password"
+                    placeholder="Leave blank to keep existing"
+                    value={editNewPassword}
+                    onChange={(e) => setEditNewPassword(e.target.value)}
+                  />
+                </div>
+                <div className="mt-4 flex gap-2">
+                  <Button onClick={() => void onSaveEdit()} isLoading={savingEdit}>Save Changes</Button>
+                  <Button variant="secondary" onClick={() => setEditingUser(null)}>Cancel</Button>
+                </div>
+              </Card>
+            )}
+
+            <Card title="Active Users & Credentials" description="All accounts provisioned under this school organization">
+              {loading ? (
+                <div className="space-y-3">
+                  <div className="h-12 animate-pulse rounded-md bg-slate-100" />
+                  <div className="h-12 animate-pulse rounded-md bg-slate-100" />
+                </div>
+              ) : users.length === 0 ? (
+                <EmptyState title="No users found" description="Create your first Teacher, Parent, Student, or Staff login on the left." />
+              ) : (
+                <div className="divide-y divide-slate-200">
+                  {users.map((u) => (
+                    <div key={u.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
+                      <div>
+                        <div className="font-medium text-slate-900">{u.fullName}</div>
+                        <div className="text-xs text-slate-500">
+                          {u.email} {u.phone ? `• ${u.phone}` : ''} • {getPortalHint(u.role)}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <Badge tone="info">{u.role}</Badge>
+                        <Button variant="secondary" onClick={() => startEdit(u)} className="px-2.5 py-1 text-xs">
+                          Edit / Password
+                        </Button>
+                        {u.role !== 'SCHOOL_OWNER' && (
+                          <Button variant="danger" onClick={() => void onDeleteUser(u.id, u.email)} className="px-2.5 py-1 text-xs">
+                            Delete
+                          </Button>
+                        )}
                       </div>
                     </div>
-                    <Badge tone="info">{u.role}</Badge>
-                  </div>
-                ))}
-              </div>
-            )}
-          </Card>
+                  ))}
+                </div>
+              )}
+            </Card>
+          </div>
         </div>
       </div>
     </DashboardShell>
