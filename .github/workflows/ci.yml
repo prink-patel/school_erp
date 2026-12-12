@@ -40,6 +40,7 @@ jobs:
           pnpm --filter @shivvilon/staff-hr-service prisma:generate
           pnpm --filter @shivvilon/transport-service prisma:generate
           pnpm --filter @shivvilon/library-inventory-service prisma:generate
+          pnpm --filter @shivvilon/reporting-analytics-service prisma:generate
 
       - name: Build all apps, services & packages
         run: pnpm build

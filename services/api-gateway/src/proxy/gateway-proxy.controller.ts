@@ -53,6 +53,8 @@ export class GatewayProxyController {
     process.env.TRANSPORT_SERVICE_URL ?? 'http://localhost:4013';
   private readonly operationsUrl =
     process.env.LIBRARY_INVENTORY_SERVICE_URL ?? 'http://localhost:4014';
+  private readonly reportingUrl =
+    process.env.REPORTING_ANALYTICS_SERVICE_URL ?? 'http://localhost:4015';
 
   @All([
     'auth/*',
@@ -75,6 +77,7 @@ export class GatewayProxyController {
     'hr/*',
     'transport/*',
     'operations/*',
+    'reports/*',
     'integrations/*',
     'documents',
     'documents/*',
@@ -161,6 +164,8 @@ export class GatewayProxyController {
       targetBase = this.transportUrl;
     } else if (downstreamPath.startsWith('/operations')) {
       targetBase = this.operationsUrl;
+    } else if (downstreamPath.startsWith('/reports')) {
+      targetBase = this.reportingUrl;
     } else if (downstreamPath.startsWith('/integrations')) {
       targetBase = this.integrationUrl;
     } else if (downstreamPath.startsWith('/documents')) {

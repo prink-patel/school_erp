@@ -1,0 +1,48 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../node_modules/.prisma/reporting-analytics-client"
+}
+
+datasource db {
+  provider = "mongodb"
+  url      = env("REPORTING_ANALYTICS_DATABASE_URL")
+}
+
+model DailyAttendanceStat {
+  id           String   @id @default(uuid()) @map("_id")
+  tenantId     String
+  schoolId     String
+  date         DateTime
+  presentCount Int      @default(0)
+  absentCount  Int      @default(0)
+  lateCount    Int      @default(0)
+  updatedAt    DateTime @updatedAt
+
+  @@unique([schoolId, date])
+  @@index([tenantId, schoolId])
+  @@map("daily_attendance_stats")
+}
+
+model FeeCollectionStat {
+  id             String   @id @default(uuid()) @map("_id")
+  tenantId       String
+  schoolId       String
+  monthKey       String   // "2026-12"
+  collectedPaise Int      @default(0)
+  paymentCount   Int      @default(0)
+  updatedAt      DateTime @updatedAt
+
+  @@unique([schoolId, monthKey])
+  @@index([tenantId, schoolId])
+  @@map("fee_collection_stats")
+}
+
+model ProcessedEvent {
+  id           String   @id @default(uuid()) @map("_id")
+  eventId      String
+  consumerName String
+  processedAt  DateTime @default(now())
+
+  @@unique([eventId, consumerName])
+  @@map("processed_events")
+}
