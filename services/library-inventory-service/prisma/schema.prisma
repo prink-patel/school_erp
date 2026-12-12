@@ -1,0 +1,70 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../node_modules/.prisma/library-inventory-client"
+}
+
+datasource db {
+  provider = "mongodb"
+  url      = env("LIBRARY_INVENTORY_DATABASE_URL")
+}
+
+model Book {
+  id              String      @id @default(uuid()) @map("_id")
+  tenantId        String
+  schoolId        String
+  isbn            String?
+  title           String
+  author          String
+  totalCopies     Int         @default(1)
+  availableCopies Int         @default(1)
+  createdAt       DateTime    @default(now())
+  issues          BookIssue[]
+
+  @@index([tenantId, schoolId])
+  @@map("books")
+}
+
+model BookIssue {
+  id         String    @id @default(uuid()) @map("_id")
+  tenantId   String
+  bookId     String
+  borrowerId String
+  dueDate    DateTime
+  returnedAt DateTime?
+  finePaise  Int       @default(0)
+  issuedAt   DateTime  @default(now())
+  book       Book      @relation(fields: [bookId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, borrowerId])
+  @@map("book_issues")
+}
+
+model InventoryItem {
+  id           String   @id @default(uuid()) @map("_id")
+  tenantId     String
+  schoolId     String
+  sku          String
+  name         String
+  quantity     Int      @default(0)
+  unit         String   @default("PCS")
+  reorderLevel Int      @default(5)
+  updatedAt    DateTime @updatedAt
+
+  @@unique([schoolId, sku])
+  @@index([tenantId, schoolId])
+  @@map("inventory_items")
+}
+
+model VisitorLog {
+  id          String    @id @default(uuid()) @map("_id")
+  tenantId    String
+  schoolId    String
+  visitorName String
+  phone       String
+  purpose     String
+  checkedInAt DateTime  @default(now())
+  checkedOutAt DateTime?
+
+  @@index([tenantId, schoolId, checkedInAt])
+  @@map("visitor_logs")
+}

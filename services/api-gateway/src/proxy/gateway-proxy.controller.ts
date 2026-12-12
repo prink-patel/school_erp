@@ -47,6 +47,12 @@ export class GatewayProxyController {
     process.env.COMMUNICATION_SERVICE_URL ?? 'http://localhost:4010';
   private readonly notificationUrl =
     process.env.NOTIFICATION_SERVICE_URL ?? 'http://localhost:4011';
+  private readonly staffHrUrl =
+    process.env.STAFF_HR_SERVICE_URL ?? 'http://localhost:4012';
+  private readonly transportUrl =
+    process.env.TRANSPORT_SERVICE_URL ?? 'http://localhost:4013';
+  private readonly operationsUrl =
+    process.env.LIBRARY_INVENTORY_SERVICE_URL ?? 'http://localhost:4014';
 
   @All([
     'auth/*',
@@ -66,6 +72,9 @@ export class GatewayProxyController {
     'exams/*',
     'communications/*',
     'notifications/*',
+    'hr/*',
+    'transport/*',
+    'operations/*',
     'integrations/*',
     'documents',
     'documents/*',
@@ -146,6 +155,12 @@ export class GatewayProxyController {
       targetBase = this.communicationUrl;
     } else if (downstreamPath.startsWith('/notifications')) {
       targetBase = this.notificationUrl;
+    } else if (downstreamPath.startsWith('/hr')) {
+      targetBase = this.staffHrUrl;
+    } else if (downstreamPath.startsWith('/transport')) {
+      targetBase = this.transportUrl;
+    } else if (downstreamPath.startsWith('/operations')) {
+      targetBase = this.operationsUrl;
     } else if (downstreamPath.startsWith('/integrations')) {
       targetBase = this.integrationUrl;
     } else if (downstreamPath.startsWith('/documents')) {

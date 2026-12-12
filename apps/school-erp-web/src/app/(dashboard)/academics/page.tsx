@@ -115,6 +115,7 @@ export default function AcademicsPage() {
         { label: 'Attendance & Leaves', href: '/attendance' },
         { label: 'Fees & Finance', href: '/finance' },
         { label: 'Examinations', href: '/examinations' },
+        { label: 'HR & Operations', href: '/operations' },
       ]}
     >
       <div className="mx-auto max-w-6xl space-y-6">

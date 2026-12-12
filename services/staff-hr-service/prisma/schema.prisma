@@ -1,0 +1,91 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../node_modules/.prisma/staff-hr-client"
+}
+
+datasource db {
+  provider = "mongodb"
+  url      = env("STAFF_HR_DATABASE_URL")
+}
+
+model Employee {
+  id           String           @id @default(uuid()) @map("_id")
+  tenantId     String
+  schoolId     String
+  userId       String?
+  employeeCode String
+  fullName     String
+  designation  String
+  department   String
+  joiningDate  DateTime
+  isActive     Boolean          @default(true)
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+  salary       SalaryStructure?
+  payslips     Payslip[]
+
+  @@unique([tenantId, employeeCode])
+  @@index([tenantId, schoolId])
+  @@map("employees")
+}
+
+model SalaryStructure {
+  id              String   @id @default(uuid()) @map("_id")
+  tenantId        String
+  employeeId      String   @unique
+  basicPaise      Int
+  hraPaise        Int      @default(0)
+  allowancesPaise Int      @default(0)
+  deductionsPaise Int      @default(0)
+  updatedAt       DateTime @updatedAt
+  employee        Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@map("salary_structures")
+}
+
+model PayrollRun {
+  id         String    @id @default(uuid()) @map("_id")
+  tenantId   String
+  schoolId   String
+  month      Int
+  year       Int
+  status     String    @default("DRAFT") // DRAFT | APPROVED
+  totalPaise Int       @default(0)
+  approvedBy String?
+  approvedAt DateTime?
+  createdAt  DateTime  @default(now())
+  payslips   Payslip[]
+
+  @@unique([schoolId, year, month])
+  @@index([tenantId])
+  @@map("payroll_runs")
+}
+
+model Payslip {
+  id           String     @id @default(uuid()) @map("_id")
+  tenantId     String
+  payrollRunId String
+  employeeId   String
+  grossPaise   Int
+  deductPaise  Int
+  netPaise     Int
+  payrollRun   PayrollRun @relation(fields: [payrollRunId], references: [id], onDelete: Cascade)
+  employee     Employee   @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@unique([payrollRunId, employeeId])
+  @@index([tenantId, employeeId])
+  @@map("payslips")
+}
+
+model OutboxEvent {
+  id          String    @id @default(uuid()) @map("_id")
+  eventType   String
+  tenantId    String
+  payload     Json
+  publishedAt DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([publishedAt, createdAt])
+  @@map("outbox_events")
+}
