@@ -105,4 +105,12 @@ export class ExamsController {
   ) {
     return this.examsService.getStudentReportCard(tenantId, examId, studentId);
   }
+
+  @Get('student/:studentId/results')
+  studentResults(
+    @Headers('x-tenant-id') tenantId: string,
+    @Param('studentId') studentId: string,
+  ) {
+    return this.examsService.getAllStudentResults(tenantId, studentId);
+  }
 }

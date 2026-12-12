@@ -10,6 +10,7 @@ export class CurriculumTimetableService {
   createSubject(input: {
     tenantId: string;
     schoolId: string;
+    classId?: string;
     name: string;
     code: string;
     category?: string;
@@ -18,9 +19,13 @@ export class CurriculumTimetableService {
     return this.prisma.subject.create({ data: input });
   }
 
-  listSubjects(tenantId: string, schoolId?: string) {
+  listSubjects(tenantId: string, schoolId?: string, classId?: string) {
     return this.prisma.subject.findMany({
-      where: { tenantId, ...(schoolId ? { schoolId } : {}) },
+      where: {
+        tenantId,
+        ...(schoolId ? { schoolId } : {}),
+        ...(classId ? { classId } : {}),
+      },
       orderBy: { name: 'asc' },
     });
   }

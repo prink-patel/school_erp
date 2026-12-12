@@ -50,6 +50,7 @@ model Section {
   schoolId       String
   classId        String
   name           String              // e.g. "A", "B"
+  classNumber    String?             // e.g. "Room 101" / Class Number for Dhoran sitting
   capacity       Int                 @default(40)
   classTeacherId String?
   createdAt      DateTime            @default(now())
@@ -82,18 +83,19 @@ model StudentEnrollment {
 }
 
 model Subject {
-  id          String   @id @default(uuid()) @map("_id")
-  tenantId    String
-  schoolId    String
-  name        String
-  code        String
-  category    String   @default("CORE") // CORE | ELECTIVE | PRACTICAL | CO_SCHOLASTIC
-  boardType   String   @default("CBSE")
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id        String   @id @default(uuid()) @map("_id")
+  tenantId  String
+  schoolId  String
+  classId   String?  // Optional Dhoran/Standard ID for Dhoran-wise subjects
+  name      String
+  code      String
+  category  String   @default("CORE") // CORE | ELECTIVE | PRACTICAL | CO_SCHOLASTIC
+  boardType String   @default("CBSE")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@unique([schoolId, code])
-  @@index([tenantId, schoolId])
+  @@index([tenantId, schoolId, classId])
   @@map("subjects")
 }
 
@@ -171,6 +173,47 @@ model TeacherTask {
   @@index([tenantId, teacherUserId, status])
   @@index([tenantId, schoolId, dueDate])
   @@map("teacher_tasks")
+}
+
+model LectureLog {
+  id            String   @id @default(uuid()) @map("_id")
+  tenantId      String
+  schoolId      String
+  teacherUserId String
+  classId       String
+  sectionId     String?
+  subjectId     String
+  lectureDate   DateTime
+  periodNumber  Int      @default(1)
+  topicPlanned  String
+  topicCovered  String?
+  status        String   @default("SCHEDULED") // SCHEDULED | COMPLETED | RESCHEDULED
+  remarks       String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([tenantId, teacherUserId, lectureDate])
+  @@index([tenantId, classId, subjectId])
+  @@map("lecture_logs")
+}
+
+model StudentComplaint {
+  id               String   @id @default(uuid()) @map("_id")
+  tenantId         String
+  schoolId         String
+  studentId        String
+  reportedByUserId String
+  category         String   @default("DISCIPLINE") // DISCIPLINE | ACADEMIC | ATTENDANCE | OTHER
+  severity         String   @default("LOW")        // LOW | MEDIUM | HIGH
+  description      String
+  status           String   @default("OPEN")       // OPEN | RESOLVED
+  resolutionNotes  String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@index([tenantId, studentId])
+  @@index([tenantId, schoolId, status])
+  @@map("student_complaints")
 }
 
 model LessonPlan {

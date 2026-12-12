@@ -56,6 +56,7 @@ export class AcademicsService {
     schoolId: string;
     classId: string;
     name: string;
+    classNumber?: string;
     capacity?: number;
   }) {
     return this.prisma.section.create({ data: input });

@@ -8,24 +8,23 @@ import { clearSchoolErpSession, getStoredAccessToken, getStoredUserEmail, school
 
 interface SchoolItem { id: string; name: string; code: string; }
 interface YearItem { id: string; name: string; isCurrent: boolean; }
-interface SectionItem { id: string; name: string; capacity: number; }
+interface SectionItem { id: string; name: string; classNumber?: string | null; capacity: number; }
 interface ClassItem { id: string; name: string; boardType: string; sections: SectionItem[]; }
-interface SubjectItem { id: string; name: string; code: string; category: string; }
+interface SubjectItem { id: string; classId?: string | null; name: string; code: string; category: string; }
 interface UserItem { id: string; fullName: string; email: string; role: string; }
-interface TimetableItem {
+interface LectureItem {
   id: string;
-  sectionId: string;
-  subjectId: string;
   teacherUserId: string;
-  scheduleMode: string;
-  dayOfWeek: number;
+  classId: string;
+  sectionId?: string | null;
+  subjectId: string;
+  lectureDate: string;
   periodNumber: number;
-  startTime: string;
-  endTime: string;
-  room?: string;
+  topicPlanned: string;
+  topicCovered?: string | null;
+  status: string;
+  remarks?: string | null;
 }
-
-const DAYS = ['', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
 export default function AcademicsPage() {
   const router = useRouter();
@@ -34,7 +33,7 @@ export default function AcademicsPage() {
   const [classes, setClasses] = useState<ClassItem[]>([]);
   const [subjects, setSubjects] = useState<SubjectItem[]>([]);
   const [teachers, setTeachers] = useState<UserItem[]>([]);
-  const [slots, setSlots] = useState<TimetableItem[]>([]);
+  const [lectures, setLectures] = useState<LectureItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
@@ -43,34 +42,34 @@ export default function AcademicsPage() {
   // Forms state
   const [schoolId, setSchoolId] = useState('');
   const [yearName, setYearName] = useState('2026-27');
-  const [className, setClassName] = useState('');
+  const [dhoranName, setDhoranName] = useState('');
   const [selectedYearId, setSelectedYearId] = useState('');
-  const [sectionClassId, setSectionClassId] = useState('');
-  const [sectionName, setSectionName] = useState('A');
+  const [sittingClassId, setSittingClassId] = useState('');
+  const [divisionName, setDivisionName] = useState('A');
+  const [classNumber, setClassNumber] = useState('Room 101');
+  const [subjectClassId, setSubjectClassId] = useState('');
   const [subjectName, setSubjectName] = useState('');
   const [subjectCode, setSubjectCode] = useState('');
 
-  // Hybrid Timetable state
-  const [ttSectionId, setTtSectionId] = useState('');
-  const [ttSubjectId, setTtSubjectId] = useState('');
-  const [ttTeacherId, setTtTeacherId] = useState('');
-  const [ttMode, setTtMode] = useState<'STATIC' | 'DYNAMIC' | 'HYBRID'>('STATIC');
-  const [ttDay, setTtDay] = useState(1);
-  const [ttPeriod, setTtPeriod] = useState(1);
-  const [ttStart, setTtStart] = useState('09:00');
-  const [ttEnd, setTtEnd] = useState('09:45');
+  // Lecture assignment state
+  const [lecTeacherId, setLecTeacherId] = useState('');
+  const [lecClassId, setLecClassId] = useState('');
+  const [lecSubjectId, setLecSubjectId] = useState('');
+  const [lecDate, setLecDate] = useState(new Date().toISOString().slice(0, 10));
+  const [lecPeriod, setLecPeriod] = useState(1);
+  const [lecTopic, setLecTopic] = useState('');
 
   const loadAll = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const [schRes, yrRes, clsRes, subRes, usrRes, ttRes] = await Promise.all([
+      const [schRes, yrRes, clsRes, subRes, usrRes, lecRes] = await Promise.all([
         schoolErpApi.get<SchoolItem[]>('/schools'),
         schoolErpApi.get<YearItem[]>('/academics/years'),
         schoolErpApi.get<ClassItem[]>('/academics/classes'),
         schoolErpApi.get<SubjectItem[]>('/academics/subjects'),
         schoolErpApi.get<{ items: UserItem[] }>('/users'),
-        schoolErpApi.get<TimetableItem[]>('/academics/timetable'),
+        schoolErpApi.get<LectureItem[]>('/academics/lectures'),
       ]);
       const sList = Array.isArray(schRes) ? schRes : [];
       const yList = Array.isArray(yrRes) ? yrRes : [];
@@ -83,22 +82,22 @@ export default function AcademicsPage() {
       setClasses(cList);
       setSubjects(subList);
       setTeachers(tList);
-      setSlots(Array.isArray(ttRes) ? ttRes : []);
+      setLectures(Array.isArray(lecRes) ? lecRes : []);
 
       if (sList[0]?.id && !schoolId) setSchoolId(sList[0].id);
       if (yList[0]?.id && !selectedYearId) setSelectedYearId(yList[0].id);
-      if (cList[0]?.id && !sectionClassId) setSectionClassId(cList[0].id);
-      const firstSec = cList.flatMap((c) => c.sections)[0]?.id;
-      if (firstSec && !ttSectionId) setTtSectionId(firstSec);
-      if (subList[0]?.id && !ttSubjectId) setTtSubjectId(subList[0].id);
-      if (tList[0]?.id && !ttTeacherId) setTtTeacherId(tList[0].id);
+      if (cList[0]?.id && !sittingClassId) setSittingClassId(cList[0].id);
+      if (cList[0]?.id && !subjectClassId) setSubjectClassId(cList[0].id);
+      if (cList[0]?.id && !lecClassId) setLecClassId(cList[0].id);
+      if (subList[0]?.id && !lecSubjectId) setLecSubjectId(subList[0].id);
+      if (tList[0]?.id && !lecTeacherId) setLecTeacherId(tList[0].id);
     } catch (err) {
       if (err instanceof ApiClientError && err.status === 401) { router.push('/login'); return; }
       setError(err instanceof Error ? err.message : 'Failed to load academics');
     } finally {
       setLoading(false);
     }
-  }, [router, schoolId, sectionClassId, selectedYearId, ttSectionId, ttSubjectId, ttTeacherId]);
+  }, [lecClassId, lecSubjectId, lecTeacherId, router, schoolId, selectedYearId, sittingClassId, subjectClassId]);
 
   useEffect(() => {
     if (!getStoredAccessToken()) { router.push('/login'); return; }
@@ -122,63 +121,69 @@ export default function AcademicsPage() {
     } catch (err) { setError(err instanceof Error ? err.message : 'Failed to create year'); }
   };
 
-  const onCreateClass = async () => {
-    if (!schoolId || !selectedYearId || !className) return;
+  const onCreateDhoran = async () => {
+    if (!schoolId || !selectedYearId || !dhoranName) return;
     setError(null); setSuccessMsg(null);
     try {
-      await schoolErpApi.post('/academics/classes', { schoolId, academicYearId: selectedYearId, name: className });
-      setSuccessMsg(`Class "${className}" created.`);
-      setClassName('');
+      await schoolErpApi.post('/academics/classes', { schoolId, academicYearId: selectedYearId, name: dhoranName });
+      setSuccessMsg(`Standard / Dhoran "${dhoranName}" created.`);
+      setDhoranName('');
       await loadAll();
-    } catch (err) { setError(err instanceof Error ? err.message : 'Failed to create class'); }
+    } catch (err) { setError(err instanceof Error ? err.message : 'Failed to create standard'); }
   };
 
-  const onCreateSection = async () => {
-    if (!schoolId || !sectionClassId || !sectionName) return;
+  const onCreateSitting = async () => {
+    if (!schoolId || !sittingClassId || !divisionName) return;
     setError(null); setSuccessMsg(null);
     try {
-      await schoolErpApi.post(`/academics/classes/${sectionClassId}/sections`, { schoolId, name: sectionName });
-      setSuccessMsg(`Section "${sectionName}" added.`);
+      await schoolErpApi.post(`/academics/classes/${sittingClassId}/sections`, {
+        schoolId,
+        name: divisionName,
+        classNumber,
+      });
+      setSuccessMsg(`Class Number "${classNumber}" (Div ${divisionName}) assigned for Dhoran sitting.`);
       await loadAll();
-    } catch (err) { setError(err instanceof Error ? err.message : 'Failed to add section'); }
+    } catch (err) { setError(err instanceof Error ? err.message : 'Failed to assign class sitting'); }
   };
 
   const onCreateSubject = async () => {
     if (!schoolId || !subjectName || !subjectCode) return;
     setError(null); setSuccessMsg(null);
     try {
-      await schoolErpApi.post('/academics/subjects', { schoolId, name: subjectName, code: subjectCode, category: 'CORE' });
-      setSuccessMsg(`Subject "${subjectName}" created.`);
+      await schoolErpApi.post('/academics/subjects', {
+        schoolId,
+        classId: subjectClassId || undefined,
+        name: subjectName,
+        code: subjectCode,
+        category: 'CORE',
+      });
+      setSuccessMsg(`Subject "${subjectName}" mapped to selected Dhoran.`);
       setSubjectName(''); setSubjectCode('');
       await loadAll();
     } catch (err) { setError(err instanceof Error ? err.message : 'Failed to create subject'); }
   };
 
-  const onCreateTimetable = async () => {
-    if (!schoolId || !selectedYearId || !ttSectionId || !ttSubjectId || !ttTeacherId) {
-      setError('Select School, Academic Year, Section, Subject, and Teacher first.');
+  const onAssignLecture = async () => {
+    if (!schoolId || !lecTeacherId || !lecClassId || !lecSubjectId || !lecTopic) {
+      setError('Select Teacher, Dhoran, Subject, and Topic.');
       return;
     }
     setError(null); setSuccessMsg(null);
     try {
-      await schoolErpApi.post('/academics/timetable', {
+      await schoolErpApi.post('/academics/lectures', {
         schoolId,
-        academicYearId: selectedYearId,
-        sectionId: ttSectionId,
-        subjectId: ttSubjectId,
-        teacherUserId: ttTeacherId,
-        scheduleMode: ttMode,
-        dayOfWeek: Number(ttDay),
-        periodNumber: Number(ttPeriod),
-        startTime: ttStart,
-        endTime: ttEnd,
+        teacherUserId: lecTeacherId,
+        classId: lecClassId,
+        subjectId: lecSubjectId,
+        lectureDate: lecDate,
+        periodNumber: Number(lecPeriod),
+        topicPlanned: lecTopic,
       });
-      setSuccessMsg(`${ttMode} timetable slot saved (no teacher/section conflict).`);
+      setSuccessMsg(`Lecture "${lecTopic}" assigned to teacher.`);
+      setLecTopic('');
       await loadAll();
-    } catch (err) { setError(err instanceof Error ? err.message : 'Failed to save timetable slot'); }
+    } catch (err) { setError(err instanceof Error ? err.message : 'Failed to assign lecture'); }
   };
-
-  const allSections = classes.flatMap((c) => c.sections.map((s) => ({ ...s, className: c.name })));
 
   return (
     <DashboardShell
@@ -202,8 +207,8 @@ export default function AcademicsPage() {
       <div className="mx-auto max-w-6xl space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900">Academics & Hybrid Timetable</h1>
-            <p className="text-sm text-slate-500">Academic years, classes, sections, subjects, teacher assignment, and Static/Dynamic/Hybrid timetables.</p>
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900">Standard (Dhoran), Class Sitting, Subjects & Lectures</h1>
+            <p className="text-sm text-slate-500">School-wise Dhoran, Class Number sitting arrangement, Dhoran-wise Subjects, Lecture Assignment & Lecture Logs.</p>
           </div>
           {schools.length > 0 && (
             <select value={schoolId} onChange={(e) => setSchoolId(e.target.value)} className="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm">
@@ -216,129 +221,102 @@ export default function AcademicsPage() {
         {error && <div className="rounded-md border border-rose-200 bg-rose-50 px-4 py-2.5 text-sm text-rose-800">{error}</div>}
 
         <div className="grid gap-6 md:grid-cols-3">
-          <Card title="1. Academic Year">
+          <Card title="1. Academic Year & Dhoran (Standard)">
             <div className="space-y-3">
-              <InputField label="Year Name" value={yearName} onChange={(e) => setYearName(e.target.value)} placeholder="2026-27" />
-              <Button onClick={() => void onCreateYear()} className="w-full">Add Academic Year</Button>
-              <div className="space-y-1 pt-2">
-                {years.map((y) => (
-                  <div key={y.id} className="flex items-center justify-between text-sm">
-                    <span>{y.name}</span>
-                    <Badge tone={y.isCurrent ? 'success' : 'neutral'}>{y.isCurrent ? 'CURRENT' : 'PAST'}</Badge>
-                  </div>
-                ))}
+              <div className="flex gap-2">
+                <input value={yearName} onChange={(e) => setYearName(e.target.value)} placeholder="2026-27" className="flex-1 rounded-md border border-slate-300 px-2.5 py-1.5 text-sm" />
+                <Button onClick={() => void onCreateYear()} className="px-3 py-1.5 text-xs">+ Year</Button>
+              </div>
+              <select value={selectedYearId} onChange={(e) => setSelectedYearId(e.target.value)} className="w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm">
+                {years.map((y) => <option key={y.id} value={y.id}>{y.name}</option>)}
+              </select>
+              <div className="flex gap-2">
+                <input value={dhoranName} onChange={(e) => setDhoranName(e.target.value)} placeholder="Dhoran 1 / Std 1" className="flex-1 rounded-md border border-slate-300 px-2.5 py-1.5 text-sm" />
+                <Button onClick={() => void onCreateDhoran()} className="px-3 py-1.5 text-xs">+ Dhoran</Button>
               </div>
             </div>
           </Card>
 
-          <Card title="2. Classes & Sections">
-            <div className="space-y-3">
-              <div className="space-y-1">
-                <label className="text-xs font-medium text-slate-600">Academic Year</label>
-                <select value={selectedYearId} onChange={(e) => setSelectedYearId(e.target.value)} className="w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm">
-                  {years.map((y) => <option key={y.id} value={y.id}>{y.name}</option>)}
-                </select>
+          <Card title="2. Class Number & Dhoran Sitting">
+            <div className="space-y-2.5">
+              <select value={sittingClassId} onChange={(e) => setSittingClassId(e.target.value)} className="w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm">
+                {classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </select>
+              <div className="grid grid-cols-2 gap-2">
+                <InputField label="Class Number / Room" value={classNumber} onChange={(e) => setClassNumber(e.target.value)} placeholder="Room 101" />
+                <InputField label="Division" value={divisionName} onChange={(e) => setDivisionName(e.target.value)} placeholder="A" />
               </div>
-              <div className="flex gap-2">
-                <input value={className} onChange={(e) => setClassName(e.target.value)} placeholder="Grade 1" className="flex-1 rounded-md border border-slate-300 px-2.5 py-1.5 text-sm" />
-                <Button onClick={() => void onCreateClass()} className="px-3 py-1.5 text-xs">Add Class</Button>
-              </div>
-              <div className="flex gap-2">
-                <select value={sectionClassId} onChange={(e) => setSectionClassId(e.target.value)} className="flex-1 rounded-md border border-slate-300 bg-white px-2 py-1.5 text-xs">
-                  {classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                </select>
-                <input value={sectionName} onChange={(e) => setSectionName(e.target.value)} placeholder="A" className="w-16 rounded-md border border-slate-300 px-2 py-1.5 text-xs" />
-                <Button variant="secondary" onClick={() => void onCreateSection()} className="px-2.5 py-1.5 text-xs">+ Section</Button>
-              </div>
-              <div className="space-y-1 pt-1">
+              <Button onClick={() => void onCreateSitting()} className="w-full">Assign Class Sitting</Button>
+              <div className="space-y-1 pt-1 text-xs text-slate-600">
                 {classes.map((c) => (
-                  <div key={c.id} className="flex items-center justify-between text-xs">
-                    <span className="font-medium">{c.name}</span>
-                    <span className="text-slate-500">Sections: {c.sections.map((s) => s.name).join(', ') || 'None'}</span>
+                  <div key={c.id}>
+                    <strong>{c.name}:</strong> {c.sections.map((s) => `${s.classNumber ?? 'Room'} (${s.name})`).join(', ') || 'No sitting'}
                   </div>
                 ))}
               </div>
             </div>
           </Card>
 
-          <Card title="3. Subjects">
-            <div className="space-y-3">
+          <Card title="3. Dhoran-wise Subjects">
+            <div className="space-y-2.5">
+              <select value={subjectClassId} onChange={(e) => setSubjectClassId(e.target.value)} className="w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm">
+                <option value="">All Standards</option>
+                {classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </select>
               <InputField label="Subject Name" value={subjectName} onChange={(e) => setSubjectName(e.target.value)} placeholder="Mathematics" />
               <InputField label="Subject Code" value={subjectCode} onChange={(e) => setSubjectCode(e.target.value)} placeholder="MATH-101" />
               <Button onClick={() => void onCreateSubject()} className="w-full">Add Subject</Button>
-              <div className="divide-y divide-slate-100 pt-1">
-                {subjects.map((s) => (
-                  <div key={s.id} className="flex items-center justify-between py-1.5 text-xs">
-                    <span>{s.name} ({s.code})</span>
-                    <button onClick={() => void schoolErpApi.delete(`/academics/subjects/${s.id}`).then(() => loadAll())} className="text-rose-600 hover:underline">Delete</button>
-                  </div>
-                ))}
+              <div className="divide-y divide-slate-100 pt-1 text-xs">
+                {subjects.map((s) => {
+                  const dhoran = classes.find((c) => c.id === s.classId)?.name ?? 'All';
+                  return (
+                    <div key={s.id} className="flex items-center justify-between py-1">
+                      <span>{s.name} ({dhoran})</span>
+                      <button onClick={() => void schoolErpApi.delete(`/academics/subjects/${s.id}`).then(() => loadAll())} className="text-rose-600 hover:underline">Delete</button>
+                    </div>
+                  );
+                })}
               </div>
             </div>
           </Card>
         </div>
 
-        <Card title="4. Hybrid Timetable Builder (Static / Dynamic / Hybrid)" description="Assign teachers to class-sections with automatic conflict detection">
-          <div className="grid gap-3 sm:grid-cols-4">
-            <div className="space-y-1">
-              <label className="text-xs font-medium text-slate-700">Schedule Mode</label>
-              <select value={ttMode} onChange={(e) => setTtMode(e.target.value as 'STATIC' | 'DYNAMIC' | 'HYBRID')} className="w-full rounded-md border border-slate-300 bg-white px-2.5 py-2 text-sm">
-                <option value="STATIC">STATIC (Full Year)</option>
-                <option value="DYNAMIC">DYNAMIC (Ad-hoc / Substitution)</option>
-                <option value="HYBRID">HYBRID (Mixed Day Override)</option>
-              </select>
-            </div>
-            <div className="space-y-1">
-              <label className="text-xs font-medium text-slate-700">Class - Section</label>
-              <select value={ttSectionId} onChange={(e) => setTtSectionId(e.target.value)} className="w-full rounded-md border border-slate-300 bg-white px-2.5 py-2 text-sm">
-                {allSections.map((s) => <option key={s.id} value={s.id}>{s.className} - {s.name}</option>)}
-              </select>
-            </div>
-            <div className="space-y-1">
-              <label className="text-xs font-medium text-slate-700">Subject</label>
-              <select value={ttSubjectId} onChange={(e) => setTtSubjectId(e.target.value)} className="w-full rounded-md border border-slate-300 bg-white px-2.5 py-2 text-sm">
-                {subjects.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-              </select>
-            </div>
-            <div className="space-y-1">
-              <label className="text-xs font-medium text-slate-700">Teacher (from Users)</label>
-              <select value={ttTeacherId} onChange={(e) => setTtTeacherId(e.target.value)} className="w-full rounded-md border border-slate-300 bg-white px-2.5 py-2 text-sm">
-                {teachers.map((t) => <option key={t.id} value={t.id}>{t.fullName}</option>)}
-              </select>
-            </div>
-            <div className="space-y-1">
-              <label className="text-xs font-medium text-slate-700">Day</label>
-              <select value={ttDay} onChange={(e) => setTtDay(Number(e.target.value))} className="w-full rounded-md border border-slate-300 bg-white px-2.5 py-2 text-sm">
-                {[1, 2, 3, 4, 5, 6].map((d) => <option key={d} value={d}>{DAYS[d]}</option>)}
-              </select>
-            </div>
-            <InputField label="Period #" type="number" min={1} max={10} value={ttPeriod} onChange={(e) => setTtPeriod(Number(e.target.value))} />
-            <InputField label="Start Time" value={ttStart} onChange={(e) => setTtStart(e.target.value)} />
-            <InputField label="End Time" value={ttEnd} onChange={(e) => setTtEnd(e.target.value)} />
+        <Card title="4. Assign Lecture & Monitor Lecture Log" description="Assign lectures to teachers and monitor topics planned vs covered">
+          <div className="grid gap-3 sm:grid-cols-3">
+            <select value={lecTeacherId} onChange={(e) => setLecTeacherId(e.target.value)} className="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm">
+              {teachers.map((t) => <option key={t.id} value={t.id}>{t.fullName}</option>)}
+            </select>
+            <select value={lecClassId} onChange={(e) => setLecClassId(e.target.value)} className="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm">
+              {classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+            <select value={lecSubjectId} onChange={(e) => setLecSubjectId(e.target.value)} className="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm">
+              {subjects.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+            </select>
+            <InputField label="Lecture Date" type="date" value={lecDate} onChange={(e) => setLecDate(e.target.value)} />
+            <InputField label="Period #" type="number" value={lecPeriod} onChange={(e) => setLecPeriod(Number(e.target.value))} />
+            <InputField label="Planned Topic" value={lecTopic} onChange={(e) => setLecTopic(e.target.value)} placeholder="Chapter 1: Numbers" />
           </div>
-          <div className="mt-4">
-            <Button onClick={() => void onCreateTimetable()}>Assign Timetable Slot</Button>
-          </div>
+          <Button onClick={() => void onAssignLecture()} className="mt-3">Assign Lecture</Button>
 
-          <div className="mt-6">
-            {loading ? <div className="h-16 animate-pulse rounded-md bg-slate-100" /> : slots.length === 0 ? (
-              <EmptyState title="No timetable slots assigned yet" description="Create Academic Year, Class, Section, Subject, and Teacher above, then assign slots here." />
+          <div className="mt-5">
+            {loading ? <div className="h-16 animate-pulse rounded-md bg-slate-100" /> : lectures.length === 0 ? (
+              <EmptyState title="No lectures logged yet" description="Assign a lecture above; teachers can log completion on the Teacher Portal (:3002)." />
             ) : (
               <div className="divide-y divide-slate-200">
-                {slots.map((slot) => {
-                  const sec = allSections.find((s) => s.id === slot.sectionId);
-                  const sub = subjects.find((s) => s.id === slot.subjectId);
-                  const tch = teachers.find((t) => t.id === slot.teacherUserId);
+                {lectures.map((l) => {
+                  const tch = teachers.find((t) => t.id === l.teacherUserId)?.fullName ?? l.teacherUserId;
+                  const cls = classes.find((c) => c.id === l.classId)?.name ?? l.classId;
+                  const sub = subjects.find((s) => s.id === l.subjectId)?.name ?? l.subjectId;
                   return (
-                    <div key={slot.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm">
+                    <div key={l.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm">
                       <div>
-                        <span className="font-medium">{DAYS[slot.dayOfWeek]} P{slot.periodNumber} ({slot.startTime}–{slot.endTime})</span>
-                        <span className="ml-2 text-slate-600">{sec ? `${sec.className}-${sec.name}` : slot.sectionId} • {sub?.name ?? slot.subjectId} • {tch?.fullName ?? slot.teacherUserId}</span>
+                        <div className="font-medium text-slate-900">{l.topicPlanned} — {cls} ({sub})</div>
+                        <div className="text-xs text-slate-500">
+                          Teacher: {tch} • {l.lectureDate.slice(0, 10)} P{l.periodNumber}
+                          {l.topicCovered ? ` • Covered: ${l.topicCovered}` : ''}
+                        </div>
                       </div>
-                      <div className="flex items-center gap-2">
-                        <Badge tone={slot.scheduleMode === 'STATIC' ? 'info' : 'warning'}>{slot.scheduleMode}</Badge>
-                        <Button variant="danger" onClick={() => void schoolErpApi.delete(`/academics/timetable/${slot.id}`).then(() => loadAll())} className="px-2.5 py-1 text-xs">Delete</Button>
-                      </div>
+                      <Badge tone={l.status === 'COMPLETED' ? 'success' : 'warning'}>{l.status}</Badge>
                     </div>
                   );
                 })}

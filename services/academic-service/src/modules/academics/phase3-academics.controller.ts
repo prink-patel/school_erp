@@ -3,10 +3,12 @@ import type { BoardType } from '@shivvilon/shared-types';
 import { z } from 'zod';
 import { CurriculumTimetableService } from './curriculum-timetable.service.js';
 import { HomeworkService } from './homework.service.js';
+import { LectureComplaintService } from './lecture-complaint.service.js';
 import { TeacherTaskService } from './teacher-task.service.js';
 
 const createSubjectSchema = z.object({
   schoolId: z.string().min(1),
+  classId: z.string().optional(),
   name: z.string().trim().min(2).max(100),
   code: z.string().trim().min(2).max(20),
   category: z.enum(['CORE', 'ELECTIVE', 'PRACTICAL', 'CO_SCHOLASTIC']).optional(),
@@ -60,12 +62,38 @@ const reportTaskProgressSchema = z.object({
   progressNotes: z.string().max(500).optional(),
 });
 
+const createLectureSchema = z.object({
+  schoolId: z.string().min(1),
+  teacherUserId: z.string().min(1),
+  classId: z.string().min(1),
+  sectionId: z.string().optional(),
+  subjectId: z.string().min(1),
+  lectureDate: z.coerce.date(),
+  periodNumber: z.number().int().min(1).max(12).optional(),
+  topicPlanned: z.string().trim().min(2).max(200),
+});
+
+const logLectureSchema = z.object({
+  topicCovered: z.string().trim().min(2).max(500),
+  status: z.enum(['COMPLETED', 'RESCHEDULED']).default('COMPLETED'),
+  remarks: z.string().max(500).optional(),
+});
+
+const createComplaintSchema = z.object({
+  schoolId: z.string().min(1),
+  studentId: z.string().min(1),
+  category: z.enum(['DISCIPLINE', 'ACADEMIC', 'ATTENDANCE', 'OTHER']).default('DISCIPLINE'),
+  severity: z.enum(['LOW', 'MEDIUM', 'HIGH']).default('LOW'),
+  description: z.string().trim().min(3).max(1000),
+});
+
 @Controller('academics')
 export class Phase3AcademicsController {
   constructor(
     private readonly curriculumService: CurriculumTimetableService,
     private readonly homeworkService: HomeworkService,
     private readonly taskService: TeacherTaskService,
+    private readonly lectureComplaintService: LectureComplaintService,
   ) {}
 
   @Post('subjects')
@@ -79,8 +107,12 @@ export class Phase3AcademicsController {
   }
 
   @Get('subjects')
-  listSubjects(@Headers('x-tenant-id') tenantId: string, @Query('schoolId') schoolId?: string) {
-    return this.curriculumService.listSubjects(tenantId, schoolId);
+  listSubjects(
+    @Headers('x-tenant-id') tenantId: string,
+    @Query('schoolId') schoolId?: string,
+    @Query('classId') classId?: string,
+  ) {
+    return this.curriculumService.listSubjects(tenantId, schoolId, classId);
   }
 
   @Patch('subjects/:id')
@@ -201,5 +233,61 @@ export class Phase3AcademicsController {
   @Delete('tasks/:id')
   deleteTask(@Headers('x-tenant-id') tenantId: string, @Param('id') id: string) {
     return this.taskService.deleteTask(tenantId, id);
+  }
+
+  @Post('lectures')
+  createLecture(@Headers('x-tenant-id') tenantId: string, @Body() body: unknown) {
+    const parsed = createLectureSchema.parse(body);
+    return this.lectureComplaintService.createLecture({ tenantId, ...parsed });
+  }
+
+  @Get('lectures')
+  listLectures(
+    @Headers('x-tenant-id') tenantId: string,
+    @Query('teacherUserId') teacherUserId?: string,
+    @Query('classId') classId?: string,
+  ) {
+    return this.lectureComplaintService.listLectures(tenantId, { teacherUserId, classId });
+  }
+
+  @Patch('lectures/:id/log')
+  logLecture(
+    @Headers('x-tenant-id') tenantId: string,
+    @Param('id') lectureId: string,
+    @Body() body: unknown,
+  ) {
+    const parsed = logLectureSchema.parse(body);
+    return this.lectureComplaintService.logLectureCompletion({ tenantId, lectureId, ...parsed });
+  }
+
+  @Post('complaints')
+  createComplaint(
+    @Headers('x-tenant-id') tenantId: string,
+    @Headers('x-user-id') userId: string,
+    @Body() body: unknown,
+  ) {
+    const parsed = createComplaintSchema.parse(body);
+    return this.lectureComplaintService.createComplaint({
+      tenantId,
+      reportedByUserId: userId ?? 'system',
+      ...parsed,
+    });
+  }
+
+  @Get('complaints')
+  listComplaints(
+    @Headers('x-tenant-id') tenantId: string,
+    @Query('studentId') studentId?: string,
+  ) {
+    return this.lectureComplaintService.listComplaints(tenantId, studentId);
+  }
+
+  @Patch('complaints/:id/resolve')
+  resolveComplaint(
+    @Headers('x-tenant-id') tenantId: string,
+    @Param('id') id: string,
+    @Body() body: { resolutionNotes?: string },
+  ) {
+    return this.lectureComplaintService.resolveComplaint(tenantId, id, body?.resolutionNotes);
   }
 }

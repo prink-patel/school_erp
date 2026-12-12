@@ -6,6 +6,7 @@ import { AcademicsService } from './modules/academics/academics.service.js';
 import { CurriculumTimetableService } from './modules/academics/curriculum-timetable.service.js';
 import { HomeworkService } from './modules/academics/homework.service.js';
 import { Phase3AcademicsController } from './modules/academics/phase3-academics.controller.js';
+import { LectureComplaintService } from './modules/academics/lecture-complaint.service.js';
 import { TeacherTaskService } from './modules/academics/teacher-task.service.js';
 
 @Module({
@@ -16,6 +17,7 @@ import { TeacherTaskService } from './modules/academics/teacher-task.service.js'
     CurriculumTimetableService,
     HomeworkService,
     TeacherTaskService,
+    LectureComplaintService,
   ],
 })
 export class AppModule {}

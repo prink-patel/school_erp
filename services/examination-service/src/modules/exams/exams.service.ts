@@ -239,4 +239,11 @@ export class ExamsService {
       where: { tenantId, examId, studentId },
     });
   }
+
+  getAllStudentResults(tenantId: string, studentId: string) {
+    return this.prisma.publishedResult.findMany({
+      where: { tenantId, studentId },
+      orderBy: { publishedAt: 'desc' },
+    });
+  }
 }

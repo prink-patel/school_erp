@@ -13,7 +13,7 @@ import { clearSchoolErpSession, getStoredAccessToken, getStoredUserEmail, school
 const directStudentSchema = z.object({
   schoolId: z.string().min(1, 'School is required'),
   academicYearId: z.string().min(1, 'Academic year is required'),
-  currentClassId: z.string().min(1, 'Class is required'),
+  currentClassId: z.string().min(1, 'Dhoran / Standard is required'),
   currentSectionId: z.string().optional(),
   fullName: z.string().trim().min(2).max(120),
   dateOfBirth: z.string().min(1, 'DOB is required'),
@@ -27,6 +27,7 @@ const directStudentSchema = z.object({
 type DirectStudentForm = z.infer<typeof directStudentSchema>;
 
 interface SchoolItem { id: string; name: string; code: string; }
+interface ClassItem { id: string; name: string; sections: Array<{ id: string; name: string; classNumber?: string | null }>; }
 interface StudentItem {
   id: string;
   admissionNumber: string;
@@ -34,35 +35,54 @@ interface StudentItem {
   gender: string;
   status: string;
   currentClassId: string;
+  currentSectionId?: string | null;
   academicYearId: string;
-  guardians?: Array<{ relation: string; guardian: { fullName: string; phone: string } }>;
+  guardians?: Array<{ relation: string; guardian: { fullName: string; phone: string; email?: string } }>;
 }
+interface ComplaintItem { id: string; category: string; severity: string; description: string; status: string; }
+interface ResultItem { id: string; examId: string; totalObtained: number; totalMax: number; percentage: number; overallGrade: string; resultStatus: string; }
+interface HomeworkItem { id: string; title: string; dueDate: string; }
 
 export default function StudentsPage() {
   const router = useRouter();
   const [schools, setSchools] = useState<SchoolItem[]>([]);
+  const [classes, setClasses] = useState<ClassItem[]>([]);
   const [students, setStudents] = useState<StudentItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [userEmail, setUserEmail] = useState<string | undefined>(undefined);
 
-  const { register, handleSubmit, reset, setValue, formState: { errors, isSubmitting } } = useForm<DirectStudentForm>({
+  // Student 360 & History inspector
+  const [selectedStudent, setSelectedStudent] = useState<StudentItem | null>(null);
+  const [filterDhoran, setFilterDhoran] = useState<string>('ALL');
+  const [complaints, setComplaints] = useState<ComplaintItem[]>([]);
+  const [results, setResults] = useState<ResultItem[]>([]);
+  const [lessons, setLessons] = useState<HomeworkItem[]>([]);
+
+  const { register, handleSubmit, reset, setValue, watch, formState: { errors, isSubmitting } } = useForm<DirectStudentForm>({
     resolver: zodResolver(directStudentSchema),
-    defaultValues: { academicYearId: '2026-27', currentClassId: 'GRADE-1', gender: 'MALE', guardianRelation: 'FATHER' },
+    defaultValues: { academicYearId: '2026-27', gender: 'MALE', guardianRelation: 'FATHER' },
   });
+
+  const watchedClassId = watch('currentClassId');
+  const availableSections = classes.find((c) => c.id === watchedClassId || c.name === watchedClassId)?.sections ?? [];
 
   const loadData = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const [schRes, stuRes] = await Promise.all([
+      const [schRes, clsRes, stuRes] = await Promise.all([
         schoolErpApi.get<SchoolItem[]>('/schools'),
+        schoolErpApi.get<ClassItem[]>('/academics/classes'),
         schoolErpApi.get<{ items: StudentItem[] }>('/students'),
       ]);
       const sList = Array.isArray(schRes) ? schRes : [];
+      const cList = Array.isArray(clsRes) ? clsRes : [];
       setSchools(sList);
+      setClasses(cList);
       if (sList[0]?.id) setValue('schoolId', sList[0].id);
+      if (cList[0]?.id) setValue('currentClassId', cList[0].id);
       setStudents(stuRes.items ?? []);
     } catch (err) {
       if (err instanceof ApiClientError && err.status === 401) { router.push('/login'); return; }
@@ -78,9 +98,24 @@ export default function StudentsPage() {
     void loadData();
   }, [loadData, router]);
 
+  const inspectStudent = async (stu: StudentItem) => {
+    setSelectedStudent(stu);
+    try {
+      const [cmpRes, resRes, hwRes] = await Promise.all([
+        schoolErpApi.get<ComplaintItem[]>(`/academics/complaints?studentId=${stu.id}`),
+        schoolErpApi.get<ResultItem[]>(`/exams/student/${stu.id}/results`),
+        schoolErpApi.get<HomeworkItem[]>('/academics/homework'),
+      ]);
+      setComplaints(Array.isArray(cmpRes) ? cmpRes : []);
+      setResults(Array.isArray(resRes) ? resRes : []);
+      setLessons(Array.isArray(hwRes) ? hwRes : []);
+    } catch {
+      // Non-fatal
+    }
+  };
+
   const onCreateDirectStudent = async (values: DirectStudentForm) => {
-    setError(null);
-    setSuccessMsg(null);
+    setError(null); setSuccessMsg(null);
     try {
       const school = schools.find((s) => s.id === values.schoolId);
       const res = await schoolErpApi.post<{ student: StudentItem }>('/students/direct', {
@@ -88,27 +123,13 @@ export default function StudentsPage() {
         guardianEmail: values.guardianEmail || undefined,
         schoolCode: school?.code,
       });
-      setSuccessMsg(`Student "${res.student.fullName}" registered with Admission No: ${res.student.admissionNumber}`);
-      reset({ schoolId: values.schoolId, academicYearId: '2026-27', currentClassId: 'GRADE-1', gender: 'MALE', guardianRelation: 'FATHER' });
+      setSuccessMsg(`Student "${res.student.fullName}" registered (${res.student.admissionNumber}).`);
+      reset({ schoolId: values.schoolId, academicYearId: '2026-27', currentClassId: values.currentClassId, gender: 'MALE', guardianRelation: 'FATHER' });
       await loadData();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to register student');
-    }
+    } catch (err) { setError(err instanceof Error ? err.message : 'Failed to register student'); }
   };
 
-  const onWithdrawTc = async (studentId: string, fullName: string) => {
-    setError(null);
-    setSuccessMsg(null);
-    try {
-      const tc = await schoolErpApi.post<{ tcNumber: string }>(`/students/${studentId}/withdraw-tc`, {
-        reason: 'Parent requested Transfer Certificate',
-      });
-      setSuccessMsg(`Transfer Certificate ${tc.tcNumber} issued for ${fullName}.`);
-      await loadData();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to issue TC');
-    }
-  };
+  const filteredStudents = filterDhoran === 'ALL' ? students : students.filter((s) => s.currentClassId === filterDhoran);
 
   return (
     <DashboardShell
@@ -130,87 +151,122 @@ export default function StudentsPage() {
       ]}
     >
       <div className="mx-auto max-w-6xl space-y-6">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">Students & Direct Registration</h1>
-          <p className="text-sm text-slate-500">Directly register students with complete guardian details, view profiles, and issue Transfer Certificates.</p>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900">Student 360°, Dhoran Sitting & History</h1>
+            <p className="text-sm text-slate-500">Register students with Dhoran & Class Sitting, inspect Parents Info, Lessons, Complaints, Marks & Multi-Standard History.</p>
+          </div>
+          <select value={filterDhoran} onChange={(e) => setFilterDhoran(e.target.value)} className="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm">
+            <option value="ALL">All Dhoran / Standards</option>
+            {classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select>
         </div>
 
         {successMsg && <div className="rounded-md border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-800">{successMsg}</div>}
         {error && <div className="rounded-md border border-rose-200 bg-rose-50 px-4 py-2.5 text-sm text-rose-800">{error}</div>}
 
         <div className="grid gap-6 lg:grid-cols-3">
-          <Card title="Direct Student Registration" description="All required student & guardian fields" className="lg:col-span-1">
+          <Card title="Direct Student Registration" className="lg:col-span-1">
             <form onSubmit={handleSubmit(onCreateDirectStudent)} className="space-y-3">
-              {schools.length > 0 ? (
-                <div className="space-y-1">
-                  <label className="text-sm font-medium text-slate-700">School</label>
-                  <select className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm" {...register('schoolId')}>
-                    {schools.map((s) => <option key={s.id} value={s.id}>{s.name} ({s.code})</option>)}
-                  </select>
-                </div>
-              ) : (
-                <InputField label="School ID" error={errors.schoolId?.message} {...register('schoolId')} />
+              {schools.length > 0 && (
+                <select className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm" {...register('schoolId')}>
+                  {schools.map((s) => <option key={s.id} value={s.id}>{s.name} ({s.code})</option>)}
+                </select>
               )}
-              <div className="grid grid-cols-2 gap-2">
-                <InputField label="Academic Year" error={errors.academicYearId?.message} {...register('academicYearId')} />
-                <InputField label="Class" error={errors.currentClassId?.message} {...register('currentClassId')} />
-              </div>
+              {classes.length > 0 ? (
+                <select className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm" {...register('currentClassId')}>
+                  {classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                </select>
+              ) : (
+                <InputField label="Dhoran / Standard" placeholder="Dhoran 1" error={errors.currentClassId?.message} {...register('currentClassId')} />
+              )}
+              {availableSections.length > 0 && (
+                <select className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm" {...register('currentSectionId')}>
+                  <option value="">Assign Class Sitting...</option>
+                  {availableSections.map((sec) => (
+                    <option key={sec.id} value={sec.id}>{sec.classNumber ?? 'Room'} (Div {sec.name})</option>
+                  ))}
+                </select>
+              )}
               <InputField label="Student Full Name" placeholder="Aarav Mehta" error={errors.fullName?.message} {...register('fullName')} />
               <div className="grid grid-cols-2 gap-2">
                 <InputField label="Date of Birth" type="date" error={errors.dateOfBirth?.message} {...register('dateOfBirth')} />
-                <div className="space-y-1.5">
-                  <label className="block text-sm font-medium text-slate-700">Gender</label>
-                  <select className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm" {...register('gender')}>
-                    <option value="MALE">Male</option>
-                    <option value="FEMALE">Female</option>
-                    <option value="OTHER">Other</option>
-                  </select>
-                </div>
+                <select className="mt-6 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm" {...register('gender')}>
+                  <option value="MALE">Male</option>
+                  <option value="FEMALE">Female</option>
+                  <option value="OTHER">Other</option>
+                </select>
               </div>
-              <InputField label="Guardian Name" placeholder="Kiran Mehta" error={errors.guardianName?.message} {...register('guardianName')} />
-              <div className="grid grid-cols-2 gap-2">
-                <div className="space-y-1.5">
-                  <label className="block text-sm font-medium text-slate-700">Relation</label>
-                  <select className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm" {...register('guardianRelation')}>
-                    <option value="FATHER">Father</option>
-                    <option value="MOTHER">Mother</option>
-                    <option value="GUARDIAN">Guardian</option>
-                  </select>
-                </div>
-                <InputField label="Guardian Mobile" placeholder="9876543210" error={errors.guardianPhone?.message} {...register('guardianPhone')} />
-              </div>
-              <InputField label="Guardian Email (Optional)" type="email" placeholder="parent@example.com" error={errors.guardianEmail?.message} {...register('guardianEmail')} />
+              <InputField label="Parent / Guardian Name" placeholder="Kiran Mehta" error={errors.guardianName?.message} {...register('guardianName')} />
+              <InputField label="Parent Mobile" placeholder="9876543210" error={errors.guardianPhone?.message} {...register('guardianPhone')} />
               <Button type="submit" isLoading={isSubmitting} className="w-full">Register Student</Button>
             </form>
           </Card>
 
-          <Card title={`Enrolled Students (${students.length})`} className="lg:col-span-2">
-            {loading ? <div className="h-16 animate-pulse rounded-md bg-slate-100" /> : students.length === 0 ? (
-              <EmptyState title="No students enrolled yet" description="Use Direct Registration on the left or approve an admission application." />
-            ) : (
-              <div className="divide-y divide-slate-200">
-                {students.map((s) => (
-                  <div key={s.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
-                    <div>
-                      <div className="font-medium text-slate-900">{s.fullName}</div>
-                      <div className="text-xs text-slate-500">
-                        Adm No: {s.admissionNumber} • {s.currentClassId} ({s.academicYearId})
-                        {s.guardians?.[0] ? ` • Guardian: ${s.guardians[0].guardian.fullName} (${s.guardians[0].guardian.phone})` : ''}
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <Badge tone={s.status === 'ACTIVE' ? 'success' : 'neutral'}>{s.status}</Badge>
-                      {s.status === 'ACTIVE' && (
-                        <Button variant="secondary" onClick={() => void onWithdrawTc(s.id, s.fullName)} className="px-2.5 py-1 text-xs">
-                          Issue TC
-                        </Button>
-                      )}
-                    </div>
+          <div className="space-y-6 lg:col-span-2">
+            {selectedStudent && (
+              <Card title={`Student 360° Profile: ${selectedStudent.fullName} (${selectedStudent.admissionNumber})`} actions={<Button variant="secondary" onClick={() => setSelectedStudent(null)} className="px-2.5 py-1 text-xs">Close</Button>}>
+                <div className="grid gap-4 sm:grid-cols-2 text-sm">
+                  <div>
+                    <div className="font-semibold text-slate-800">Dhoran & Class Sitting</div>
+                    <p className="text-slate-600">
+                      Dhoran: {classes.find((c) => c.id === selectedStudent.currentClassId)?.name ?? selectedStudent.currentClassId} • Year: {selectedStudent.academicYearId}
+                    </p>
                   </div>
-                ))}
-              </div>
+                  <div>
+                    <div className="font-semibold text-slate-800">Parents Info</div>
+                    <p className="text-slate-600">
+                      {selectedStudent.guardians?.[0]
+                        ? `${selectedStudent.guardians[0].guardian.fullName} (${selectedStudent.guardians[0].relation}) • ${selectedStudent.guardians[0].guardian.phone}`
+                        : 'No guardian linked'}
+                    </p>
+                  </div>
+                </div>
+                <div className="mt-4 grid gap-4 sm:grid-cols-3 text-xs">
+                  <div className="rounded-lg bg-slate-50 p-3">
+                    <div className="font-semibold text-slate-900">Marks History ({results.length})</div>
+                    {results.length === 0 ? <p className="mt-1 text-slate-500">No published exams yet.</p> : results.map((r) => (
+                      <div key={r.id} className="mt-1">{r.totalObtained}/{r.totalMax} ({r.percentage}%) — {r.overallGrade} ({r.resultStatus})</div>
+                    ))}
+                  </div>
+                  <div className="rounded-lg bg-slate-50 p-3">
+                    <div className="font-semibold text-slate-900">Complaints ({complaints.length})</div>
+                    {complaints.length === 0 ? <p className="mt-1 text-slate-500">No complaints recorded.</p> : complaints.map((c) => (
+                      <div key={c.id} className="mt-1">[{c.severity}] {c.description} ({c.status})</div>
+                    ))}
+                  </div>
+                  <div className="rounded-lg bg-slate-50 p-3">
+                    <div className="font-semibold text-slate-900">Lessons / Homework ({lessons.length})</div>
+                    {lessons.slice(0, 3).map((l) => <div key={l.id} className="mt-1">{l.title} (Due {l.dueDate.slice(0, 10)})</div>)}
+                  </div>
+                </div>
+              </Card>
             )}
-          </Card>
+
+            <Card title={`Enrolled Students (${filteredStudents.length})`}>
+              {loading ? <div className="h-16 animate-pulse rounded-md bg-slate-100" /> : filteredStudents.length === 0 ? (
+                <EmptyState title="No students found" description="Register a student on the left or change the Dhoran filter." />
+              ) : (
+                <div className="divide-y divide-slate-200">
+                  {filteredStudents.map((s) => {
+                    const dhoran = classes.find((c) => c.id === s.currentClassId)?.name ?? s.currentClassId;
+                    return (
+                      <div key={s.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
+                        <div>
+                          <div className="font-medium text-slate-900">{s.fullName}</div>
+                          <div className="text-xs text-slate-500">Adm No: {s.admissionNumber} • {dhoran}</div>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <Badge tone={s.status === 'ACTIVE' ? 'success' : 'neutral'}>{s.status}</Badge>
+                          <Button variant="secondary" onClick={() => void inspectStudent(s)} className="px-2.5 py-1 text-xs">View 360° & History</Button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </Card>
+          </div>
         </div>
       </div>
     </DashboardShell>

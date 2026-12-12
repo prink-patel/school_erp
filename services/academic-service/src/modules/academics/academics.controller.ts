@@ -22,6 +22,7 @@ const createClassSchema = z.object({
 const createSectionSchema = z.object({
   schoolId: z.string().min(1),
   name: z.string().trim().min(1).max(20),
+  classNumber: z.string().trim().max(30).optional(),
   capacity: z.number().int().min(1).max(200).optional(),
 });
 
