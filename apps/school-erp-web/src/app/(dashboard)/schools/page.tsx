@@ -105,6 +105,7 @@ export default function SchoolsPage() {
       }}
       navItems={[
         { label: 'Schools & Campuses', href: '/schools', active: true },
+        { label: 'Users & Credentials', href: '/users' },
         { label: 'Academics', href: '/academics' },
         { label: 'Admissions', href: '/admissions' },
         { label: 'Students', href: '/students' },

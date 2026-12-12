@@ -78,6 +78,7 @@ export default function AttendancePage() {
       }}
       navItems={[
         { label: 'Schools & Campuses', href: '/schools' },
+        { label: 'Users & Credentials', href: '/users' },
         { label: 'Academics', href: '/academics' },
         { label: 'Admissions', href: '/admissions' },
         { label: 'Students', href: '/students' },

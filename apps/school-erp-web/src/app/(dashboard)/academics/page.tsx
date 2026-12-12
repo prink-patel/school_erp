@@ -109,6 +109,7 @@ export default function AcademicsPage() {
       }}
       navItems={[
         { label: 'Schools & Campuses', href: '/schools' },
+        { label: 'Users & Credentials', href: '/users' },
         { label: 'Academics', href: '/academics', active: true },
         { label: 'Admissions', href: '/admissions' },
         { label: 'Students', href: '/students' },
