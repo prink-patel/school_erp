@@ -5,8 +5,10 @@ import { Badge, Button, Card, DashboardShell, EmptyState, InputField } from '@sh
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { clearSchoolErpSession, getStoredAccessToken, getStoredUserEmail, schoolErpApi } from '@/lib/api';
+import { getSchoolErpNav } from '@/lib/nav';
 
-interface SchoolItem { id: string; name: string; code: string; }
+interface SchoolItem { id: string; name: string; code: string; primaryBoard: string; }
+interface YearItem { id: string; name: string; isCurrent: boolean; }
 interface SubjectItem { id: string; name: string; code: string; }
 interface StudentItem { id: string; fullName: string; admissionNumber: string; }
 interface ExamSubjectItem { id: string; classId: string; subjectId: string; maxMarks: number; passingMarks: number; }
@@ -16,6 +18,7 @@ interface ReportCard { totalObtained: number; totalMax: number; percentage: numb
 export default function ExaminationsPage() {
   const router = useRouter();
   const [schools, setSchools] = useState<SchoolItem[]>([]);
+  const [years, setYears] = useState<YearItem[]>([]);
   const [subjects, setSubjects] = useState<SubjectItem[]>([]);
   const [students, setStudents] = useState<StudentItem[]>([]);
   const [exams, setExams] = useState<ExamItem[]>([]);
@@ -24,11 +27,11 @@ export default function ExaminationsPage() {
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [userEmail, setUserEmail] = useState<string | undefined>(undefined);
 
-  // Create exam
+  // Create exam (board automatically inherited from selected school!)
   const [schoolId, setSchoolId] = useState('');
+  const [academicYearId, setAcademicYearId] = useState('2026-27');
   const [examName, setExamName] = useState('');
   const [examType, setExamType] = useState<'UNIT_TEST' | 'TERM' | 'HALF_YEARLY' | 'ANNUAL'>('TERM');
-  const [boardType, setBoardType] = useState<'CBSE' | 'ICSE' | 'GSEB' | 'STATE_BOARD'>('CBSE');
 
   // Add subject & marks
   const [selectedExamId, setSelectedExamId] = useState('');
@@ -39,30 +42,34 @@ export default function ExaminationsPage() {
   const [marksExamSubjectId, setMarksExamSubjectId] = useState('');
   const [marksStudentId, setMarksStudentId] = useState('');
   const [theoryMarks, setTheoryMarks] = useState(85);
-
-  // Report card viewer
   const [reportCard, setReportCard] = useState<ReportCard | null>(null);
+
+  const selectedSchool = schools.find((s) => s.id === schoolId);
 
   const loadAll = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const [schRes, subRes, stuRes, exRes] = await Promise.all([
+      const [schRes, yrRes, subRes, stuRes, exRes] = await Promise.all([
         schoolErpApi.get<SchoolItem[]>('/schools'),
+        schoolErpApi.get<YearItem[]>('/academics/years'),
         schoolErpApi.get<SubjectItem[]>('/academics/subjects'),
         schoolErpApi.get<{ items: StudentItem[] }>('/students'),
         schoolErpApi.get<ExamItem[]>('/exams'),
       ]);
       const sList = Array.isArray(schRes) ? schRes : [];
+      const yList = Array.isArray(yrRes) ? yrRes : [];
       const sbList = Array.isArray(subRes) ? subRes : [];
       const stList = stuRes.items ?? [];
       const eList = Array.isArray(exRes) ? exRes : [];
       setSchools(sList);
+      setYears(yList);
       setSubjects(sbList);
       setStudents(stList);
       setExams(eList);
 
       if (sList[0]?.id && !schoolId) setSchoolId(sList[0].id);
+      if (yList[0]?.name) setAcademicYearId(yList[0].name);
       if (sbList[0]?.id && !subjectId) setSubjectId(sbList[0].id);
       if (stList[0]?.id && !marksStudentId) setMarksStudentId(stList[0].id);
       if (eList[0]?.id && !selectedExamId) setSelectedExamId(eList[0].id);
@@ -85,9 +92,16 @@ export default function ExaminationsPage() {
   const onCreateExam = async () => {
     if (!schoolId || !examName) return;
     setError(null); setSuccessMsg(null);
+    const inheritedBoard = selectedSchool?.primaryBoard ?? 'CBSE';
     try {
-      await schoolErpApi.post('/exams', { schoolId, academicYearId: '2026-27', name: examName, examType, boardType });
-      setSuccessMsg(`Exam "${examName}" created.`);
+      await schoolErpApi.post('/exams', {
+        schoolId,
+        academicYearId,
+        name: examName,
+        examType,
+        boardType: inheritedBoard,
+      });
+      setSuccessMsg(`Exam "${examName}" created using school board (${inheritedBoard}).`);
       setExamName('');
       await loadAll();
     } catch (err) { setError(err instanceof Error ? err.message : 'Failed to create exam'); }
@@ -152,29 +166,21 @@ export default function ExaminationsPage() {
       portalLabel="School Administration"
       userEmail={userEmail}
       onLogout={() => { clearSchoolErpSession(); router.push('/login'); }}
-      navItems={[
-        { label: 'Schools & Campuses', href: '/schools' },
-        { label: 'Users & Credentials', href: '/users' },
-        { label: 'Academics & Timetable', href: '/academics' },
-        { label: 'Admissions', href: '/admissions' },
-        { label: 'Students & Progress', href: '/students' },
-        { label: 'Attendance & Leaves', href: '/attendance' },
-        { label: 'Fees & Finance', href: '/finance' },
-        { label: 'Examinations', href: '/examinations', active: true },
-        { label: 'Teacher Tasks & Progress', href: '/tasks' },
-        { label: 'HR & Operations', href: '/operations' },
-      ]}
+      navItems={getSchoolErpNav('/examinations')}
     >
       <div className="mx-auto max-w-6xl space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-2xl font-bold tracking-tight text-slate-900">Examinations & Result Monitoring</h1>
-            <p className="text-sm text-slate-500">Create exams, configure subjects, enter student marks, publish immutable results, and inspect report cards.</p>
+            <p className="text-sm text-slate-500">Grading board is automatically inherited from your selected school.</p>
           </div>
           {schools.length > 0 && (
-            <select value={schoolId} onChange={(e) => setSchoolId(e.target.value)} className="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm">
-              {schools.map((s) => <option key={s.id} value={s.id}>{s.name} ({s.code})</option>)}
-            </select>
+            <div className="flex items-center gap-2">
+              <select value={schoolId} onChange={(e) => setSchoolId(e.target.value)} className="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm">
+                {schools.map((s) => <option key={s.id} value={s.id}>{s.name} ({s.code})</option>)}
+              </select>
+              {selectedSchool && <Badge tone="info">Board: {selectedSchool.primaryBoard}</Badge>}
+            </div>
           )}
         </div>
 
@@ -191,12 +197,14 @@ export default function ExaminationsPage() {
                 <option value="HALF_YEARLY">Half-Yearly</option>
                 <option value="ANNUAL">Annual</option>
               </select>
-              <select value={boardType} onChange={(e) => setBoardType(e.target.value as 'CBSE' | 'ICSE' | 'GSEB' | 'STATE_BOARD')} className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm">
-                <option value="CBSE">CBSE</option>
-                <option value="ICSE">ICSE</option>
-                <option value="GSEB">GSEB</option>
-                <option value="STATE_BOARD">State Board</option>
-              </select>
+              {years.length > 0 && (
+                <select value={academicYearId} onChange={(e) => setAcademicYearId(e.target.value)} className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm">
+                  {years.map((y) => <option key={y.id} value={y.name}>{y.name}</option>)}
+                </select>
+              )}
+              <div className="text-xs text-slate-500">
+                Grading Scale: <strong>{selectedSchool?.primaryBoard ?? 'CBSE'}</strong> (inherited from School)
+              </div>
               <Button onClick={() => void onCreateExam()} className="w-full">Create Exam</Button>
             </div>
           </Card>
@@ -244,7 +252,7 @@ export default function ExaminationsPage() {
 
         <Card title="Exam Cycles & Result Publishing">
           {loading ? <div className="h-16 animate-pulse rounded-md bg-slate-100" /> : exams.length === 0 ? (
-            <EmptyState title="No examinations scheduled" description="Create an exam above to configure subjects, enter marks, and publish results." />
+            <EmptyState title="No examinations scheduled" description="Create an exam above to configure subjects, enter marks, and publish report cards." />
           ) : (
             <div className="divide-y divide-slate-200">
               {exams.map((ex) => (

@@ -77,6 +77,7 @@ export default function AttendancePage() {
         router.push('/login');
       }}
       navItems={[
+        { label: 'Dashboard', href: '/dashboard' },
         { label: 'Schools & Campuses', href: '/schools' },
         { label: 'Users & Credentials', href: '/users' },
         { label: 'Academics', href: '/academics' },

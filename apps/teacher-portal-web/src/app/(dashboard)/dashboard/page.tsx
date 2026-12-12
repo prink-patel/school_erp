@@ -33,6 +33,12 @@ export default function TeacherDashboardPage() {
   const [cmpDesc, setCmpDesc] = useState('');
   const [attStudentId, setAttStudentId] = useState('');
   const [attStatus, setAttStatus] = useState<'PRESENT' | 'ABSENT' | 'LATE'>('PRESENT');
+  const [classes, setClasses] = useState<Array<{ id: string; name: string }>>([]);
+  const [myUserId, setMyUserId] = useState('');
+  const [newTaskTitle, setNewTaskTitle] = useState('');
+  const [newTaskType, setNewTaskType] = useState<'FIXED' | 'DYNAMIC'>('DYNAMIC');
+  const [newLecClassId, setNewLecClassId] = useState('');
+  const [newLecTopic, setNewLecTopic] = useState('');
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -44,9 +50,10 @@ export default function TeacherDashboardPage() {
         teacherApi.get<{ items: StudentItem[] }>('/students'),
         teacherApi.get<SubjectItem[]>('/academics/subjects'),
       ]);
-      const [taskRes, lecRes] = await Promise.all([
+      const [taskRes, lecRes, clsRes] = await Promise.all([
         teacherApi.get<{ items: TaskItem[] }>(`/academics/tasks?teacherUserId=${meRes.id}`),
         teacherApi.get<LectureItem[]>(`/academics/lectures?teacherUserId=${meRes.id}`),
+        teacherApi.get<Array<{ id: string; name: string }>>('/academics/classes'),
       ]);
       const sList = Array.isArray(schRes) ? schRes : [];
       const stList = stuRes.items ?? [];
@@ -55,6 +62,10 @@ export default function TeacherDashboardPage() {
       if (stList[0]?.id && !cmpStudentId) setCmpStudentId(stList[0].id);
       if (stList[0]?.id && !attStudentId) setAttStudentId(stList[0].id);
       if (sbList[0]?.id && !hwSubjectId) setHwSubjectId(sbList[0].id);
+      const cList = Array.isArray(clsRes) ? clsRes : [];
+      setClasses(cList);
+      setMyUserId(meRes.id);
+      if (cList[0]?.id && !newLecClassId) setNewLecClassId(cList[0].id);
 
       setTasks(taskRes.items ?? []);
       setLectures(Array.isArray(lecRes) ? lecRes : []);
@@ -143,6 +154,42 @@ export default function TeacherDashboardPage() {
     } catch (err) { setError(err instanceof Error ? err.message : 'Failed to update progress'); }
   };
 
+  const onCreateSelfTask = async () => {
+    if (!schoolId || !myUserId || !newTaskTitle) return;
+    setError(null); setSuccessMsg(null);
+    try {
+      await teacherApi.post('/academics/tasks', {
+        schoolId,
+        teacherUserId: myUserId,
+        title: newTaskTitle,
+        taskType: newTaskType,
+        dueDate: new Date().toISOString().slice(0, 10),
+      });
+      setSuccessMsg(`Task "${newTaskTitle}" created.`);
+      setNewTaskTitle('');
+      await loadData();
+    } catch (err) { setError(err instanceof Error ? err.message : 'Failed to create task'); }
+  };
+
+  const onCreateSelfLecture = async () => {
+    if (!schoolId || !myUserId || !newLecClassId || !hwSubjectId || !newLecTopic) return;
+    setError(null); setSuccessMsg(null);
+    try {
+      await teacherApi.post('/academics/lectures', {
+        schoolId,
+        teacherUserId: myUserId,
+        classId: newLecClassId,
+        subjectId: hwSubjectId,
+        lectureDate: new Date().toISOString().slice(0, 10),
+        periodNumber: 1,
+        topicPlanned: newLecTopic,
+      });
+      setSuccessMsg(`Lecture "${newLecTopic}" added.`);
+      setNewLecTopic('');
+      await loadData();
+    } catch (err) { setError(err instanceof Error ? err.message : 'Failed to create lecture'); }
+  };
+
   return (
     <DashboardShell
       brandName="Shivvilon ERP"
@@ -162,6 +209,13 @@ export default function TeacherDashboardPage() {
 
         <div className="grid gap-6 md:grid-cols-2">
           <Card title="1. My Lectures & Lecture Log">
+            <div className="mb-3 flex flex-wrap gap-2">
+              <select value={newLecClassId} onChange={(e) => setNewLecClassId(e.target.value)} className="rounded border border-slate-300 bg-white px-2 py-1 text-xs">
+                {classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </select>
+              <input value={newLecTopic} onChange={(e) => setNewLecTopic(e.target.value)} placeholder="New lecture topic..." className="flex-1 rounded border border-slate-300 px-2 py-1 text-xs" />
+              <Button onClick={() => void onCreateSelfLecture()} className="px-2.5 py-1 text-xs">+ Lecture</Button>
+            </div>
             {loading ? <div className="h-16 animate-pulse rounded-md bg-slate-100" /> : lectures.length === 0 ? (
               <EmptyState title="No lectures assigned" description="Assigned lectures will appear here for logging." />
             ) : (
@@ -190,6 +244,14 @@ export default function TeacherDashboardPage() {
           </Card>
 
           <Card title="2. My Tasks & Progress">
+            <div className="mb-3 flex flex-wrap gap-2">
+              <select value={newTaskType} onChange={(e) => setNewTaskType(e.target.value as 'FIXED' | 'DYNAMIC')} className="rounded border border-slate-300 bg-white px-2 py-1 text-xs">
+                <option value="FIXED">FIXED</option>
+                <option value="DYNAMIC">DYNAMIC</option>
+              </select>
+              <input value={newTaskTitle} onChange={(e) => setNewTaskTitle(e.target.value)} placeholder="New task title..." className="flex-1 rounded border border-slate-300 px-2 py-1 text-xs" />
+              <Button onClick={() => void onCreateSelfTask()} className="px-2.5 py-1 text-xs">+ Task</Button>
+            </div>
             {loading ? <div className="h-16 animate-pulse rounded-md bg-slate-100" /> : tasks.length === 0 ? (
               <EmptyState title="No tasks assigned" description="Tasks assigned by Principal/Admin will appear here." />
             ) : (

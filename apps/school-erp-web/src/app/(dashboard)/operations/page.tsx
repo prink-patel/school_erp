@@ -122,6 +122,7 @@ export default function OperationsPage() {
       userEmail={userEmail}
       onLogout={() => { clearSchoolErpSession(); router.push('/login'); }}
       navItems={[
+        { label: 'Dashboard', href: '/dashboard' },
         { label: 'Schools & Campuses', href: '/schools' },
         { label: 'Users & Credentials', href: '/users' },
         { label: 'Academics & Timetable', href: '/academics' },

@@ -192,6 +192,7 @@ export default function UsersPage() {
         router.push('/login');
       }}
       navItems={[
+        { label: 'Dashboard', href: '/dashboard' },
         { label: 'Schools & Campuses', href: '/schools' },
         { label: 'Users & Credentials', href: '/users', active: true },
         { label: 'Academics', href: '/academics' },

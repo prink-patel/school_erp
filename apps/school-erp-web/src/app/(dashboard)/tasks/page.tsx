@@ -59,7 +59,7 @@ export default function TeacherTasksPage() {
         schoolErpApi.get<unknown[]>('/exams'),
       ]);
       const sList = Array.isArray(schRes) ? schRes : [];
-      const tList = (usrRes.items ?? []).filter((u) => u.role === 'TEACHER' || u.role === 'CLASS_TEACHER');
+      const tList = (usrRes.items ?? []).filter((u) => u.role !== 'PARENT' && u.role !== 'STUDENT');
       setSchools(sList);
       setTeachers(tList);
       setTasks(taskRes.items ?? []);
@@ -104,6 +104,7 @@ export default function TeacherTasksPage() {
       userEmail={userEmail}
       onLogout={() => { clearSchoolErpSession(); router.push('/login'); }}
       navItems={[
+        { label: 'Dashboard', href: '/dashboard' },
         { label: 'Schools & Campuses', href: '/schools' },
         { label: 'Users & Credentials', href: '/users' },
         { label: 'Academics & Timetable', href: '/academics' },
@@ -144,9 +145,9 @@ export default function TeacherTasksPage() {
                 </div>
               )}
               <div className="space-y-1">
-                <label className="text-xs font-medium text-slate-700">Teacher</label>
+                <label className="text-xs font-medium text-slate-700">Assign To (Teacher / Staff)</label>
                 <select value={teacherUserId} onChange={(e) => setTeacherUserId(e.target.value)} className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm">
-                  {teachers.map((t) => <option key={t.id} value={t.id}>{t.fullName}</option>)}
+                  {teachers.map((t) => <option key={t.id} value={t.id}>{t.fullName} ({t.role})</option>)}
                 </select>
               </div>
               <div className="space-y-1">

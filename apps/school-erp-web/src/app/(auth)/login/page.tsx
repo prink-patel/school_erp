@@ -46,7 +46,7 @@ export default function SchoolErpLoginPage() {
         tenantId: firstTenantId,
         email: res.user.email,
       });
-      router.push('/schools');
+      router.push('/dashboard');
     } catch (err) {
       if (err instanceof ApiClientError) {
         setServerError(err.message);
