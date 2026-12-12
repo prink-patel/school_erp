@@ -1,0 +1,120 @@
+import { ConflictException, Injectable } from '@nestjs/common';
+import type { BoardType } from '@shivvilon/shared-types';
+import { PrismaService } from '../../database/prisma.service.js';
+import { detectTimetableConflict } from '../../domain/timetable-conflict.util.js';
+
+@Injectable()
+export class CurriculumTimetableService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  createSubject(input: {
+    tenantId: string;
+    schoolId: string;
+    name: string;
+    code: string;
+    category?: string;
+    boardType?: BoardType;
+  }) {
+    return this.prisma.subject.create({ data: input });
+  }
+
+  listSubjects(tenantId: string, schoolId?: string) {
+    return this.prisma.subject.findMany({
+      where: { tenantId, ...(schoolId ? { schoolId } : {}) },
+      orderBy: { name: 'asc' },
+    });
+  }
+
+  createCurriculumUnit(input: {
+    tenantId: string;
+    schoolId: string;
+    classId: string;
+    subjectId: string;
+    title: string;
+    description?: string;
+    unitOrder?: number;
+  }) {
+    return this.prisma.curriculumUnit.create({ data: input });
+  }
+
+  listCurriculumUnits(tenantId: string, classId: string, subjectId?: string) {
+    return this.prisma.curriculumUnit.findMany({
+      where: { tenantId, classId, ...(subjectId ? { subjectId } : {}) },
+      orderBy: { unitOrder: 'asc' },
+    });
+  }
+
+  allocateTeacher(input: {
+    tenantId: string;
+    schoolId: string;
+    academicYearId: string;
+    teacherUserId: string;
+    classId: string;
+    sectionId: string;
+    subjectId: string;
+  }) {
+    return this.prisma.teacherAllocation.create({ data: input });
+  }
+
+  async createTimetableSlot(input: {
+    tenantId: string;
+    schoolId: string;
+    academicYearId: string;
+    sectionId: string;
+    subjectId: string;
+    teacherUserId: string;
+    dayOfWeek: number;
+    periodNumber: number;
+    startTime: string;
+    endTime: string;
+    room?: string;
+  }) {
+    const samePeriodSlots = await this.prisma.timetableSlot.findMany({
+      where: {
+        tenantId: input.tenantId,
+        academicYearId: input.academicYearId,
+        dayOfWeek: input.dayOfWeek,
+        periodNumber: input.periodNumber,
+      },
+      select: {
+        teacherUserId: true,
+        sectionId: true,
+        dayOfWeek: true,
+        periodNumber: true,
+      },
+    });
+
+    const conflict = detectTimetableConflict(samePeriodSlots, {
+      teacherUserId: input.teacherUserId,
+      sectionId: input.sectionId,
+      dayOfWeek: input.dayOfWeek,
+      periodNumber: input.periodNumber,
+    });
+
+    if (conflict === 'TEACHER_CONFLICT') {
+      throw new ConflictException({
+        code: 'TEACHER_TIMETABLE_CONFLICT',
+        message: 'Teacher is already assigned to another class in this period',
+      });
+    }
+    if (conflict === 'SECTION_CONFLICT') {
+      throw new ConflictException({
+        code: 'SECTION_TIMETABLE_CONFLICT',
+        message: 'Section already has a subject scheduled in this period',
+      });
+    }
+
+    return this.prisma.timetableSlot.create({ data: input });
+  }
+
+  listTimetable(tenantId: string, sectionId: string, academicYearId?: string) {
+    return this.prisma.timetableSlot.findMany({
+      where: {
+        tenantId,
+        sectionId,
+        ...(academicYearId ? { academicYearId } : {}),
+      },
+      orderBy: [{ dayOfWeek: 'asc' }, { periodNumber: 'asc' }],
+    });
+  }
+}

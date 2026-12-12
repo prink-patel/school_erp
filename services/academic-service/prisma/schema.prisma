@@ -81,6 +81,128 @@ model StudentEnrollment {
   @@map("student_enrollments")
 }
 
+model Subject {
+  id          String   @id @default(uuid()) @map("_id")
+  tenantId    String
+  schoolId    String
+  name        String
+  code        String
+  category    String   @default("CORE") // CORE | ELECTIVE | PRACTICAL | CO_SCHOLASTIC
+  boardType   String   @default("CBSE")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([schoolId, code])
+  @@index([tenantId, schoolId])
+  @@map("subjects")
+}
+
+model CurriculumUnit {
+  id          String   @id @default(uuid()) @map("_id")
+  tenantId    String
+  schoolId    String
+  classId     String
+  subjectId   String
+  title       String
+  description String?
+  unitOrder   Int      @default(1)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([tenantId, classId, subjectId])
+  @@map("curriculum_units")
+}
+
+model TeacherAllocation {
+  id             String   @id @default(uuid()) @map("_id")
+  tenantId       String
+  schoolId       String
+  academicYearId String
+  teacherUserId  String
+  classId        String
+  sectionId      String
+  subjectId      String
+  createdAt      DateTime @default(now())
+
+  @@unique([academicYearId, sectionId, subjectId, teacherUserId])
+  @@index([tenantId, teacherUserId])
+  @@map("teacher_allocations")
+}
+
+model TimetableSlot {
+  id             String   @id @default(uuid()) @map("_id")
+  tenantId       String
+  schoolId       String
+  academicYearId String
+  sectionId      String
+  subjectId      String
+  teacherUserId  String
+  dayOfWeek      Int      // 1 (Mon) .. 6 (Sat)
+  periodNumber   Int      // 1 .. 10
+  startTime      String   // "09:00"
+  endTime        String   // "09:45"
+  room           String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([academicYearId, sectionId, dayOfWeek, periodNumber])
+  @@index([tenantId, teacherUserId, dayOfWeek, periodNumber])
+  @@map("timetable_slots")
+}
+
+model LessonPlan {
+  id          String   @id @default(uuid()) @map("_id")
+  tenantId    String
+  schoolId    String
+  sectionId   String
+  subjectId   String
+  teacherId   String
+  title       String
+  objectives  String
+  plannedDate DateTime
+  status      String   @default("PLANNED") // PLANNED | COMPLETED
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([tenantId, sectionId, subjectId])
+  @@map("lesson_plans")
+}
+
+model Homework {
+  id          String               @id @default(uuid()) @map("_id")
+  tenantId    String
+  schoolId    String
+  sectionId   String
+  subjectId   String
+  teacherId   String
+  title       String
+  description String
+  dueDate     DateTime
+  createdAt   DateTime             @default(now())
+  updatedAt   DateTime             @updatedAt
+  submissions HomeworkSubmission[]
+
+  @@index([tenantId, sectionId, dueDate])
+  @@map("homework")
+}
+
+model HomeworkSubmission {
+  id          String   @id @default(uuid()) @map("_id")
+  tenantId    String
+  homeworkId  String
+  studentId   String
+  notes       String?
+  documentId  String?
+  status      String   @default("SUBMITTED") // SUBMITTED | GRADED
+  grade       String?
+  submittedAt DateTime @default(now())
+  homework    Homework @relation(fields: [homeworkId], references: [id], onDelete: Cascade)
+
+  @@unique([homeworkId, studentId])
+  @@index([tenantId, studentId])
+  @@map("homework_submissions")
+}
+
 model OutboxEvent {
   id          String    @id @default(uuid()) @map("_id")
   eventType   String
