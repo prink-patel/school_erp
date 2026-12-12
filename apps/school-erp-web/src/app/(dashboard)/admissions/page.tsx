@@ -184,6 +184,7 @@ export default function AdmissionsPage() {
         { label: 'Attendance & Leaves', href: '/attendance' },
         { label: 'Fees & Finance', href: '/finance' },
         { label: 'Examinations', href: '/examinations' },
+        { label: 'Teacher Tasks & Progress', href: '/tasks' },
         { label: 'HR & Operations', href: '/operations' },
       ]}
     >

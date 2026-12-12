@@ -85,6 +85,7 @@ export default function AttendancePage() {
         { label: 'Attendance & Leaves', href: '/attendance', active: true },
         { label: 'Fees & Finance', href: '/finance' },
         { label: 'Examinations', href: '/examinations' },
+        { label: 'Teacher Tasks & Progress', href: '/tasks' },
         { label: 'HR & Operations', href: '/operations' },
       ]}
     >

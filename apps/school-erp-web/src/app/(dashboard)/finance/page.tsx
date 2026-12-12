@@ -1,135 +1,133 @@
 'use client';
 
-import { zodResolver } from '@hookform/resolvers/zod';
 import { ApiClientError } from '@shivvilon/api-client';
 import { formatPaiseToINR, rupeesToPaise } from '@shivvilon/shared-types';
 import { Badge, Button, Card, DashboardShell, EmptyState, InputField } from '@shivvilon/ui';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
-import { useForm } from 'react-hook-form';
-import { z } from 'zod';
-import {
-  clearSchoolErpSession,
-  getStoredAccessToken,
-  getStoredUserEmail,
-  schoolErpApi,
-} from '@/lib/api';
-
-const createFeeStructureFormSchema = z.object({
-  schoolId: z.string().min(1, 'School is required'),
-  academicYearId: z.string().min(1, 'Academic Year is required'),
-  classId: z.string().min(1, 'Class is required'),
-  name: z.string().trim().min(2).max(120),
-  amountRupees: z.coerce.number().positive('Amount must be greater than 0'),
-});
-
-type CreateFeeStructureForm = z.infer<typeof createFeeStructureFormSchema>;
+import { clearSchoolErpSession, getStoredAccessToken, getStoredUserEmail, schoolErpApi } from '@/lib/api';
 
 interface SchoolItem { id: string; name: string; code: string; }
+interface StudentItem { id: string; fullName: string; admissionNumber: string; }
 interface FeeStructureItem { id: string; name: string; totalPaise: number; classId: string; }
+interface LedgerItem {
+  id: string;
+  studentId: string;
+  feeStructureId: string;
+  grossPaise: number;
+  concessionPaise: number;
+  paidPaise: number;
+  status: string;
+  payments?: Array<{ id: string; amountPaise: number; mode: string; receipt?: { receiptNumber: string } }>;
+}
 
 export default function FinancePage() {
   const router = useRouter();
   const [schools, setSchools] = useState<SchoolItem[]>([]);
+  const [students, setStudents] = useState<StudentItem[]>([]);
   const [structures, setStructures] = useState<FeeStructureItem[]>([]);
+  const [ledgers, setLedgers] = useState<LedgerItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
-  const [editing, setEditing] = useState<FeeStructureItem | null>(null);
-  const [editName, setEditName] = useState('');
-  const [editRupees, setEditRupees] = useState('');
   const [userEmail, setUserEmail] = useState<string | undefined>(undefined);
 
-  const {
-    register,
-    handleSubmit,
-    reset,
-    setValue,
-    formState: { errors, isSubmitting },
-  } = useForm<CreateFeeStructureForm>({
-    resolver: zodResolver(createFeeStructureFormSchema),
-    defaultValues: { academicYearId: '2026-27', classId: 'GRADE-1' },
-  });
+  // Fee Structure form
+  const [schoolId, setSchoolId] = useState('');
+  const [planName, setPlanName] = useState('');
+  const [classId, setClassId] = useState('GRADE-1');
+  const [amountRupees, setAmountRupees] = useState('25000');
 
-  const loadStructures = useCallback(async () => {
+  // Assign Ledger form
+  const [assignStudentId, setAssignStudentId] = useState('');
+  const [assignStructureId, setAssignStructureId] = useState('');
+  const [concessionRupees, setConcessionRupees] = useState('0');
+
+  // Payment form
+  const [payAmountRupees, setPayAmountRupees] = useState<Record<string, string>>({});
+  const [payMode, setPayMode] = useState<'CASH' | 'UPI' | 'CARD' | 'CHEQUE' | 'RAZORPAY'>('UPI');
+
+  const loadAll = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const [schoolsRes, feeRes] = await Promise.all([
+      const [schRes, stuRes, fsRes, ledRes] = await Promise.all([
         schoolErpApi.get<SchoolItem[]>('/schools'),
+        schoolErpApi.get<{ items: StudentItem[] }>('/students'),
         schoolErpApi.get<FeeStructureItem[]>('/finance/fee-structures'),
+        schoolErpApi.get<LedgerItem[]>('/finance/ledgers'),
       ]);
-      const schoolList = Array.isArray(schoolsRes) ? schoolsRes : [];
-      setSchools(schoolList);
-      if (schoolList[0]?.id) setValue('schoolId', schoolList[0].id);
-      setStructures(Array.isArray(feeRes) ? feeRes : []);
+      const sList = Array.isArray(schRes) ? schRes : [];
+      const stList = stuRes.items ?? [];
+      const fList = Array.isArray(fsRes) ? fsRes : [];
+      setSchools(sList);
+      setStudents(stList);
+      setStructures(fList);
+      setLedgers(Array.isArray(ledRes) ? ledRes : []);
+
+      if (sList[0]?.id && !schoolId) setSchoolId(sList[0].id);
+      if (stList[0]?.id && !assignStudentId) setAssignStudentId(stList[0].id);
+      if (fList[0]?.id && !assignStructureId) setAssignStructureId(fList[0].id);
     } catch (err) {
-      if (err instanceof ApiClientError && err.status === 401) {
-        router.push('/login');
-        return;
-      }
-      setError(err instanceof Error ? err.message : 'Failed to load fee structures');
+      if (err instanceof ApiClientError && err.status === 401) { router.push('/login'); return; }
+      setError(err instanceof Error ? err.message : 'Failed to load finance data');
     } finally {
       setLoading(false);
     }
-  }, [router, setValue]);
+  }, [assignStructureId, assignStudentId, router, schoolId]);
 
   useEffect(() => {
-    if (!getStoredAccessToken()) {
-      router.push('/login');
-      return;
-    }
+    if (!getStoredAccessToken()) { router.push('/login'); return; }
     setUserEmail(getStoredUserEmail() ?? undefined);
-    void loadStructures();
-  }, [loadStructures, router]);
+    void loadAll();
+  }, [loadAll, router]);
 
-  const onCreateFeeStructure = async (values: CreateFeeStructureForm) => {
-    setError(null);
-    setSuccessMsg(null);
+  const onCreateStructure = async () => {
+    if (!schoolId || !planName) return;
+    setError(null); setSuccessMsg(null);
     try {
-      const totalPaise = rupeesToPaise(values.amountRupees);
-      const created = await schoolErpApi.post<FeeStructureItem>('/finance/fee-structures', {
-        schoolId: values.schoolId,
-        academicYearId: values.academicYearId,
-        classId: values.classId,
-        name: values.name,
-        totalPaise,
+      await schoolErpApi.post('/finance/fee-structures', {
+        schoolId,
+        academicYearId: '2026-27',
+        classId,
+        name: planName,
+        totalPaise: rupeesToPaise(Number(amountRupees)),
       });
-      setSuccessMsg(`Fee structure "${created.name}" (${formatPaiseToINR(created.totalPaise)}) created.`);
-      reset({ schoolId: values.schoolId, academicYearId: '2026-27', classId: 'GRADE-1' });
-      await loadStructures();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to create fee structure');
-    }
+      setSuccessMsg(`Fee structure "${planName}" created.`);
+      setPlanName('');
+      await loadAll();
+    } catch (err) { setError(err instanceof Error ? err.message : 'Failed to create fee structure'); }
   };
 
-  const onSaveEdit = async () => {
-    if (!editing) return;
-    setError(null);
-    setSuccessMsg(null);
+  const onAssignLedger = async () => {
+    if (!schoolId || !assignStudentId || !assignStructureId) return;
+    setError(null); setSuccessMsg(null);
     try {
-      await schoolErpApi.patch(`/finance/fee-structures/${editing.id}`, {
-        name: editName,
-        totalPaise: rupeesToPaise(Number(editRupees)),
+      await schoolErpApi.post('/finance/ledgers', {
+        schoolId,
+        studentId: assignStudentId,
+        academicYearId: '2026-27',
+        feeStructureId: assignStructureId,
+        concessionPaise: rupeesToPaise(Number(concessionRupees || 0)),
+        dueDate: '2026-06-30',
       });
-      setSuccessMsg(`Fee structure "${editName}" updated.`);
-      setEditing(null);
-      await loadStructures();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to update fee structure');
-    }
+      setSuccessMsg('Student fee ledger assigned.');
+      await loadAll();
+    } catch (err) { setError(err instanceof Error ? err.message : 'Failed to assign ledger'); }
   };
 
-  const onDelete = async (id: string, name: string) => {
-    setError(null);
-    setSuccessMsg(null);
+  const onCollectPayment = async (ledger: LedgerItem) => {
+    const rawRupees = Number(payAmountRupees[ledger.id] ?? (ledger.grossPaise - ledger.concessionPaise - ledger.paidPaise) / 100);
+    setError(null); setSuccessMsg(null);
     try {
-      await schoolErpApi.delete(`/finance/fee-structures/${id}`);
-      setSuccessMsg(`Fee structure "${name}" deleted.`);
-      await loadStructures();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to delete fee structure');
-    }
+      const res = await schoolErpApi.post<{ receipt?: { receiptNumber: string } }>('/finance/payments/collect', {
+        ledgerId: ledger.id,
+        amountPaise: rupeesToPaise(rawRupees),
+        mode: payMode,
+      });
+      setSuccessMsg(`Payment captured! Receipt issued: ${res.receipt?.receiptNumber ?? 'OK'}`);
+      await loadAll();
+    } catch (err) { setError(err instanceof Error ? err.message : 'Failed to collect payment'); }
   };
 
   return (
@@ -137,99 +135,138 @@ export default function FinancePage() {
       brandName="Shivvilon ERP"
       portalLabel="School Administration"
       userEmail={userEmail}
-      onLogout={() => {
-        clearSchoolErpSession();
-        router.push('/login');
-      }}
+      onLogout={() => { clearSchoolErpSession(); router.push('/login'); }}
       navItems={[
         { label: 'Schools & Campuses', href: '/schools' },
         { label: 'Users & Credentials', href: '/users' },
-        { label: 'Academics', href: '/academics' },
+        { label: 'Academics & Timetable', href: '/academics' },
         { label: 'Admissions', href: '/admissions' },
-        { label: 'Students', href: '/students' },
+        { label: 'Students & Progress', href: '/students' },
         { label: 'Attendance & Leaves', href: '/attendance' },
         { label: 'Fees & Finance', href: '/finance', active: true },
         { label: 'Examinations', href: '/examinations' },
+        { label: 'Teacher Tasks & Progress', href: '/tasks' },
         { label: 'HR & Operations', href: '/operations' },
       ]}
     >
       <div className="mx-auto max-w-6xl space-y-6">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">Fees & Finance</h1>
-          <p className="text-sm text-slate-500">Create, edit, and delete fee structures (stored in exact integer paise).</p>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900">Fees, Ledgers & Receipt Collection</h1>
+            <p className="text-sm text-slate-500">Full integer-paise fee structures, student ledger assignment, and counter/Razorpay receipt generation.</p>
+          </div>
+          {schools.length > 0 && (
+            <select value={schoolId} onChange={(e) => setSchoolId(e.target.value)} className="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm">
+              {schools.map((s) => <option key={s.id} value={s.id}>{s.name} ({s.code})</option>)}
+            </select>
+          )}
         </div>
 
         {successMsg && <div className="rounded-md border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-800">{successMsg}</div>}
         {error && <div className="rounded-md border border-rose-200 bg-rose-50 px-4 py-2.5 text-sm text-rose-800">{error}</div>}
 
-        <div className="grid gap-6 lg:grid-cols-3">
-          <Card title="New Fee Structure" className="lg:col-span-1">
-            <form onSubmit={handleSubmit(onCreateFeeStructure)} className="space-y-3.5">
-              {schools.length > 0 ? (
-                <div className="space-y-1.5">
-                  <label htmlFor="schoolId" className="block text-sm font-medium text-slate-700">School</label>
-                  <select id="schoolId" className="block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900" {...register('schoolId')}>
-                    {schools.map((s) => <option key={s.id} value={s.id}>{s.name} ({s.code})</option>)}
-                  </select>
+        <div className="grid gap-6 md:grid-cols-2">
+          <Card title="1. Fee Structures">
+            <div className="grid gap-3 sm:grid-cols-3">
+              <InputField label="Plan Name" value={planName} onChange={(e) => setPlanName(e.target.value)} placeholder="Annual Tuition" />
+              <InputField label="Class" value={classId} onChange={(e) => setClassId(e.target.value)} />
+              <InputField label="Amount (INR)" type="number" value={amountRupees} onChange={(e) => setAmountRupees(e.target.value)} />
+            </div>
+            <Button onClick={() => void onCreateStructure()} className="mt-3">Create Fee Structure</Button>
+            <div className="mt-4 divide-y divide-slate-200">
+              {structures.map((fs) => (
+                <div key={fs.id} className="flex items-center justify-between py-2 text-sm">
+                  <span>{fs.name} ({fs.classId})</span>
+                  <div className="flex items-center gap-2">
+                    <Badge tone="info">{formatPaiseToINR(fs.totalPaise)}</Badge>
+                    <button onClick={() => void schoolErpApi.delete(`/finance/fee-structures/${fs.id}`).then(() => loadAll())} className="text-xs text-rose-600 hover:underline">Delete</button>
+                  </div>
                 </div>
-              ) : (
-                <InputField label="School ID" placeholder="Create a school first" error={errors.schoolId?.message} {...register('schoolId')} />
-              )}
-              <InputField label="Academic Year" placeholder="2026-27" error={errors.academicYearId?.message} {...register('academicYearId')} />
-              <InputField label="Class" placeholder="GRADE-1" error={errors.classId?.message} {...register('classId')} />
-              <InputField label="Plan Name" placeholder="Annual Tuition Fee - Grade 1" error={errors.name?.message} {...register('name')} />
-              <InputField label="Total Amount (INR)" type="number" step="0.01" placeholder="25000.00" error={errors.amountRupees?.message} {...register('amountRupees')} />
-              <Button type="submit" isLoading={isSubmitting} className="w-full">Create Fee Structure</Button>
-            </form>
+              ))}
+            </div>
           </Card>
 
-          <div className="space-y-6 lg:col-span-2">
-            {editing && (
-              <Card title="Edit Fee Structure">
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <InputField label="Plan Name" value={editName} onChange={(e) => setEditName(e.target.value)} />
-                  <InputField label="Amount (INR)" type="number" step="0.01" value={editRupees} onChange={(e) => setEditRupees(e.target.value)} />
-                </div>
-                <div className="mt-4 flex gap-2">
-                  <Button onClick={() => void onSaveEdit()}>Save</Button>
-                  <Button variant="secondary" onClick={() => setEditing(null)}>Cancel</Button>
-                </div>
-              </Card>
-            )}
-
-            <Card title="Configured Fee Structures">
-              {loading ? <div className="h-16 animate-pulse rounded-md bg-slate-100" /> : structures.length === 0 ? (
-                <EmptyState title="No fee structures configured" description="Create a fee structure on the left to assign student fee ledgers." />
-              ) : (
-                <div className="divide-y divide-slate-200">
-                  {structures.map((fs) => (
-                    <div key={fs.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
-                      <div>
-                        <div className="font-medium text-slate-900">{fs.name}</div>
-                        <div className="text-xs text-slate-500">Class: {fs.classId}</div>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <Badge tone="info">{formatPaiseToINR(fs.totalPaise)}</Badge>
-                        <Button
-                          variant="secondary"
-                          onClick={() => {
-                            setEditing(fs);
-                            setEditName(fs.name);
-                            setEditRupees(String(fs.totalPaise / 100));
-                          }}
-                          className="px-2.5 py-1 text-xs"
-                        >
-                          Edit
-                        </Button>
-                        <Button variant="danger" onClick={() => void onDelete(fs.id, fs.name)} className="px-2.5 py-1 text-xs">Delete</Button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </Card>
-          </div>
+          <Card title="2. Assign Fee Ledger to Student">
+            <div className="space-y-3">
+              <div className="space-y-1">
+                <label className="text-xs font-medium text-slate-700">Student</label>
+                <select value={assignStudentId} onChange={(e) => setAssignStudentId(e.target.value)} className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm">
+                  {students.map((st) => <option key={st.id} value={st.id}>{st.fullName} ({st.admissionNumber})</option>)}
+                </select>
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs font-medium text-slate-700">Fee Structure</label>
+                <select value={assignStructureId} onChange={(e) => setAssignStructureId(e.target.value)} className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm">
+                  {structures.map((fs) => <option key={fs.id} value={fs.id}>{fs.name} — {formatPaiseToINR(fs.totalPaise)}</option>)}
+                </select>
+              </div>
+              <InputField label="Concession / Scholarship (INR)" type="number" value={concessionRupees} onChange={(e) => setConcessionRupees(e.target.value)} />
+              <Button onClick={() => void onAssignLedger()} className="w-full">Assign Student Ledger</Button>
+            </div>
+          </Card>
         </div>
+
+        <Card title="3. Student Fee Ledgers & Payment Collection" description="Collect fees and generate sequential receipts">
+          {loading ? <div className="h-16 animate-pulse rounded-md bg-slate-100" /> : ledgers.length === 0 ? (
+            <EmptyState title="No student ledgers assigned yet" description="Assign a fee structure to a student above to collect payments and issue receipts." />
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
+                  <tr>
+                    <th className="py-2 pr-4">Student</th>
+                    <th className="py-2 pr-4">Net Payable</th>
+                    <th className="py-2 pr-4">Paid</th>
+                    <th className="py-2 pr-4">Balance</th>
+                    <th className="py-2 pr-4">Status</th>
+                    <th className="py-2 pr-4">Receipts</th>
+                    <th className="py-2">Collect Payment</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200">
+                  {ledgers.map((l) => {
+                    const stu = students.find((s) => s.id === l.studentId);
+                    const net = l.grossPaise - l.concessionPaise;
+                    const bal = Math.max(0, net - l.paidPaise);
+                    return (
+                      <tr key={l.id}>
+                        <td className="py-3 pr-4 font-medium">{stu ? `${stu.fullName} (${stu.admissionNumber})` : l.studentId}</td>
+                        <td className="py-3 pr-4">{formatPaiseToINR(net)}</td>
+                        <td className="py-3 pr-4 text-emerald-700">{formatPaiseToINR(l.paidPaise)}</td>
+                        <td className="py-3 pr-4 font-semibold">{formatPaiseToINR(bal)}</td>
+                        <td className="py-3 pr-4">
+                          <Badge tone={l.status === 'PAID' ? 'success' : l.status === 'PARTIAL' ? 'warning' : 'danger'}>{l.status}</Badge>
+                        </td>
+                        <td className="py-3 pr-4 text-xs text-slate-600">
+                          {l.payments?.map((p) => p.receipt?.receiptNumber).filter(Boolean).join(', ') || '—'}
+                        </td>
+                        <td className="py-3">
+                          {bal > 0 && (
+                            <div className="flex items-center gap-1.5">
+                              <input
+                                type="number"
+                                className="w-24 rounded border border-slate-300 px-2 py-1 text-xs"
+                                value={payAmountRupees[l.id] ?? String(bal / 100)}
+                                onChange={(e) => setPayAmountRupees((prev) => ({ ...prev, [l.id]: e.target.value }))}
+                              />
+                              <select value={payMode} onChange={(e) => setPayMode(e.target.value as 'CASH' | 'UPI' | 'CARD' | 'CHEQUE' | 'RAZORPAY')} className="rounded border border-slate-300 bg-white px-1.5 py-1 text-xs">
+                                <option value="UPI">UPI</option>
+                                <option value="CASH">CASH</option>
+                                <option value="CARD">CARD</option>
+                                <option value="RAZORPAY">RAZORPAY</option>
+                              </select>
+                              <Button onClick={() => void onCollectPayment(l)} className="px-2.5 py-1 text-xs">Collect</Button>
+                            </div>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Card>
       </div>
     </DashboardShell>
   );

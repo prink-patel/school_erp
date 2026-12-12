@@ -67,6 +67,11 @@ export class FinanceController {
     return this.financeService.assignStudentLedger({ tenantId, ...parsed });
   }
 
+  @Get('ledgers')
+  listLedgers(@Headers('x-tenant-id') tenantId: string) {
+    return this.financeService.listAllLedgers(tenantId);
+  }
+
   @Get('students/:studentId/ledger')
   getStudentLedger(
     @Headers('x-tenant-id') tenantId: string,

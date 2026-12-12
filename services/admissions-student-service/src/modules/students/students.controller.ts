@@ -1,7 +1,23 @@
 import { Body, Controller, Get, Headers, Param, Post, Query } from '@nestjs/common';
-import { paginationQuerySchema } from '@shivvilon/validation';
+import { indianPhoneSchema, paginationQuerySchema } from '@shivvilon/validation';
 import { z } from 'zod';
 import { StudentsService } from './students.service.js';
+
+const createDirectStudentSchema = z.object({
+  schoolId: z.string().min(1),
+  campusId: z.string().optional(),
+  academicYearId: z.string().min(1),
+  currentClassId: z.string().min(1),
+  currentSectionId: z.string().optional(),
+  fullName: z.string().trim().min(2).max(120),
+  dateOfBirth: z.coerce.date(),
+  gender: z.enum(['MALE', 'FEMALE', 'OTHER']),
+  guardianName: z.string().trim().min(2).max(120),
+  guardianRelation: z.enum(['FATHER', 'MOTHER', 'GUARDIAN']).default('FATHER'),
+  guardianPhone: indianPhoneSchema,
+  guardianEmail: z.string().email().optional(),
+  schoolCode: z.string().optional(),
+});
 
 const withdrawSchema = z.object({
   reason: z.string().trim().min(3).max(300),
@@ -10,6 +26,20 @@ const withdrawSchema = z.object({
 @Controller('students')
 export class StudentsController {
   constructor(private readonly studentsService: StudentsService) {}
+
+  @Post('direct')
+  createDirect(
+    @Headers('x-tenant-id') tenantId: string,
+    @Headers('x-correlation-id') correlationId = 'system',
+    @Body() body: unknown,
+  ) {
+    const parsed = createDirectStudentSchema.parse(body);
+    return this.studentsService.createDirectStudent({
+      tenantId,
+      correlationId,
+      ...parsed,
+    });
+  }
 
   @Get()
   list(

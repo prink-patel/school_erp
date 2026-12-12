@@ -69,6 +69,17 @@ export class CurriculumTimetableService {
     return this.prisma.teacherAllocation.create({ data: input });
   }
 
+  listTeacherAllocations(tenantId: string, teacherUserId?: string) {
+    return this.prisma.teacherAllocation.findMany({
+      where: { tenantId, ...(teacherUserId ? { teacherUserId } : {}) },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
+  deleteTeacherAllocation(tenantId: string, id: string) {
+    return this.prisma.teacherAllocation.deleteMany({ where: { id, tenantId } });
+  }
+
   async createTimetableSlot(input: {
     tenantId: string;
     schoolId: string;
@@ -76,18 +87,22 @@ export class CurriculumTimetableService {
     sectionId: string;
     subjectId: string;
     teacherUserId: string;
+    scheduleMode?: 'STATIC' | 'DYNAMIC' | 'HYBRID';
+    effectiveDate?: Date;
     dayOfWeek: number;
     periodNumber: number;
     startTime: string;
     endTime: string;
     room?: string;
   }) {
+    const mode = input.scheduleMode ?? 'STATIC';
     const samePeriodSlots = await this.prisma.timetableSlot.findMany({
       where: {
         tenantId: input.tenantId,
         academicYearId: input.academicYearId,
         dayOfWeek: input.dayOfWeek,
         periodNumber: input.periodNumber,
+        scheduleMode: mode,
       },
       select: {
         teacherUserId: true,
@@ -117,17 +132,26 @@ export class CurriculumTimetableService {
       });
     }
 
-    return this.prisma.timetableSlot.create({ data: input });
+    return this.prisma.timetableSlot.create({
+      data: {
+        ...input,
+        scheduleMode: mode,
+      },
+    });
   }
 
-  listTimetable(tenantId: string, sectionId: string, academicYearId?: string) {
+  listTimetable(tenantId: string, sectionId?: string, teacherUserId?: string) {
     return this.prisma.timetableSlot.findMany({
       where: {
         tenantId,
-        sectionId,
-        ...(academicYearId ? { academicYearId } : {}),
+        ...(sectionId ? { sectionId } : {}),
+        ...(teacherUserId ? { teacherUserId } : {}),
       },
       orderBy: [{ dayOfWeek: 'asc' }, { periodNumber: 'asc' }],
     });
+  }
+
+  deleteTimetableSlot(tenantId: string, id: string) {
+    return this.prisma.timetableSlot.deleteMany({ where: { id, tenantId } });
   }
 }

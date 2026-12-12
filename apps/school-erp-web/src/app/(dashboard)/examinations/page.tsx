@@ -1,214 +1,274 @@
 'use client';
 
-import { zodResolver } from '@hookform/resolvers/zod';
 import { ApiClientError } from '@shivvilon/api-client';
 import { Badge, Button, Card, DashboardShell, EmptyState, InputField } from '@shivvilon/ui';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
-import { useForm } from 'react-hook-form';
-import { z } from 'zod';
-import {
-  clearSchoolErpSession,
-  getStoredAccessToken,
-  getStoredUserEmail,
-  schoolErpApi,
-} from '@/lib/api';
-
-const createExamFormSchema = z.object({
-  schoolId: z.string().min(1, 'School is required'),
-  academicYearId: z.string().min(1, 'Academic Year is required'),
-  name: z.string().trim().min(2).max(120),
-  examType: z.enum(['UNIT_TEST', 'TERM', 'HALF_YEARLY', 'ANNUAL']),
-  boardType: z.enum(['CBSE', 'ICSE', 'GSEB', 'STATE_BOARD', 'IB', 'CAMBRIDGE']),
-});
-
-type CreateExamForm = z.infer<typeof createExamFormSchema>;
+import { clearSchoolErpSession, getStoredAccessToken, getStoredUserEmail, schoolErpApi } from '@/lib/api';
 
 interface SchoolItem { id: string; name: string; code: string; }
-interface ExamItem { id: string; name: string; examType: string; boardType: string; status: string; }
+interface SubjectItem { id: string; name: string; code: string; }
+interface StudentItem { id: string; fullName: string; admissionNumber: string; }
+interface ExamSubjectItem { id: string; classId: string; subjectId: string; maxMarks: number; passingMarks: number; }
+interface ExamItem { id: string; name: string; examType: string; boardType: string; status: string; subjects: ExamSubjectItem[]; }
+interface ReportCard { totalObtained: number; totalMax: number; percentage: number; overallGrade: string; resultStatus: string; }
 
 export default function ExaminationsPage() {
   const router = useRouter();
   const [schools, setSchools] = useState<SchoolItem[]>([]);
+  const [subjects, setSubjects] = useState<SubjectItem[]>([]);
+  const [students, setStudents] = useState<StudentItem[]>([]);
   const [exams, setExams] = useState<ExamItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [userEmail, setUserEmail] = useState<string | undefined>(undefined);
 
-  const {
-    register,
-    handleSubmit,
-    reset,
-    setValue,
-    formState: { errors, isSubmitting },
-  } = useForm<CreateExamForm>({
-    resolver: zodResolver(createExamFormSchema),
-    defaultValues: { academicYearId: '2026-27', examType: 'TERM', boardType: 'CBSE' },
-  });
+  // Create exam
+  const [schoolId, setSchoolId] = useState('');
+  const [examName, setExamName] = useState('');
+  const [examType, setExamType] = useState<'UNIT_TEST' | 'TERM' | 'HALF_YEARLY' | 'ANNUAL'>('TERM');
+  const [boardType, setBoardType] = useState<'CBSE' | 'ICSE' | 'GSEB' | 'STATE_BOARD'>('CBSE');
 
-  const loadExams = useCallback(async () => {
+  // Add subject & marks
+  const [selectedExamId, setSelectedExamId] = useState('');
+  const [subjectId, setSubjectId] = useState('');
+  const [maxMarks, setMaxMarks] = useState(100);
+  const [passingMarks, setPassingMarks] = useState(33);
+
+  const [marksExamSubjectId, setMarksExamSubjectId] = useState('');
+  const [marksStudentId, setMarksStudentId] = useState('');
+  const [theoryMarks, setTheoryMarks] = useState(85);
+
+  // Report card viewer
+  const [reportCard, setReportCard] = useState<ReportCard | null>(null);
+
+  const loadAll = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const [schoolsRes, examsRes] = await Promise.all([
+      const [schRes, subRes, stuRes, exRes] = await Promise.all([
         schoolErpApi.get<SchoolItem[]>('/schools'),
+        schoolErpApi.get<SubjectItem[]>('/academics/subjects'),
+        schoolErpApi.get<{ items: StudentItem[] }>('/students'),
         schoolErpApi.get<ExamItem[]>('/exams'),
       ]);
-      const schoolList = Array.isArray(schoolsRes) ? schoolsRes : [];
-      setSchools(schoolList);
-      if (schoolList[0]?.id) setValue('schoolId', schoolList[0].id);
-      setExams(Array.isArray(examsRes) ? examsRes : []);
+      const sList = Array.isArray(schRes) ? schRes : [];
+      const sbList = Array.isArray(subRes) ? subRes : [];
+      const stList = stuRes.items ?? [];
+      const eList = Array.isArray(exRes) ? exRes : [];
+      setSchools(sList);
+      setSubjects(sbList);
+      setStudents(stList);
+      setExams(eList);
+
+      if (sList[0]?.id && !schoolId) setSchoolId(sList[0].id);
+      if (sbList[0]?.id && !subjectId) setSubjectId(sbList[0].id);
+      if (stList[0]?.id && !marksStudentId) setMarksStudentId(stList[0].id);
+      if (eList[0]?.id && !selectedExamId) setSelectedExamId(eList[0].id);
+      const firstExSub = eList.flatMap((e) => e.subjects)[0]?.id;
+      if (firstExSub && !marksExamSubjectId) setMarksExamSubjectId(firstExSub);
     } catch (err) {
-      if (err instanceof ApiClientError && err.status === 401) {
-        router.push('/login');
-        return;
-      }
-      setError(err instanceof Error ? err.message : 'Failed to load exams');
+      if (err instanceof ApiClientError && err.status === 401) { router.push('/login'); return; }
+      setError(err instanceof Error ? err.message : 'Failed to load examinations');
     } finally {
       setLoading(false);
     }
-  }, [router, setValue]);
+  }, [marksExamSubjectId, marksStudentId, router, schoolId, selectedExamId, subjectId]);
 
   useEffect(() => {
-    if (!getStoredAccessToken()) {
-      router.push('/login');
-      return;
-    }
+    if (!getStoredAccessToken()) { router.push('/login'); return; }
     setUserEmail(getStoredUserEmail() ?? undefined);
-    void loadExams();
-  }, [loadExams, router]);
+    void loadAll();
+  }, [loadAll, router]);
 
-  const onCreateExam = async (values: CreateExamForm) => {
-    setError(null);
-    setSuccessMsg(null);
+  const onCreateExam = async () => {
+    if (!schoolId || !examName) return;
+    setError(null); setSuccessMsg(null);
     try {
-      const created = await schoolErpApi.post<ExamItem>('/exams', values);
-      setSuccessMsg(`Exam "${created.name}" (${created.boardType}) created.`);
-      reset({ schoolId: values.schoolId, academicYearId: '2026-27', examType: 'TERM', boardType: 'CBSE' });
-      await loadExams();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to create exam');
-    }
+      await schoolErpApi.post('/exams', { schoolId, academicYearId: '2026-27', name: examName, examType, boardType });
+      setSuccessMsg(`Exam "${examName}" created.`);
+      setExamName('');
+      await loadAll();
+    } catch (err) { setError(err instanceof Error ? err.message : 'Failed to create exam'); }
   };
 
-  const onPublishExam = async (examId: string) => {
-    setError(null);
-    setSuccessMsg(null);
+  const onAddSubject = async () => {
+    if (!selectedExamId || !subjectId) return;
+    setError(null); setSuccessMsg(null);
+    try {
+      await schoolErpApi.post(`/exams/${selectedExamId}/subjects`, {
+        classId: 'GRADE-1',
+        subjectId,
+        maxMarks: Number(maxMarks),
+        passingMarks: Number(passingMarks),
+      });
+      setSuccessMsg('Subject added to exam.');
+      await loadAll();
+    } catch (err) { setError(err instanceof Error ? err.message : 'Failed to add subject'); }
+  };
+
+  const onEnterMarks = async () => {
+    if (!marksExamSubjectId || !marksStudentId) return;
+    setError(null); setSuccessMsg(null);
+    try {
+      await schoolErpApi.post(`/exams/subjects/${marksExamSubjectId}/marks/bulk`, {
+        entries: [{ studentId: marksStudentId, theoryMarks: Number(theoryMarks) }],
+      });
+      setSuccessMsg('Student marks saved.');
+      await loadAll();
+    } catch (err) { setError(err instanceof Error ? err.message : 'Failed to save marks'); }
+  };
+
+  const onPublish = async (examId: string) => {
+    setError(null); setSuccessMsg(null);
     try {
       await schoolErpApi.post(`/exams/${examId}/publish`, {});
-      setSuccessMsg('Exam results published and locked.');
-      await loadExams();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to publish exam');
-    }
+      setSuccessMsg('Exam results published & locked!');
+      await loadAll();
+    } catch (err) { setError(err instanceof Error ? err.message : 'Failed to publish'); }
   };
 
-  const onDeleteExam = async (examId: string, name: string) => {
+  const onViewReportCard = async (examId: string) => {
+    if (!marksStudentId) return;
     setError(null);
-    setSuccessMsg(null);
     try {
-      await schoolErpApi.delete(`/exams/${examId}`);
-      setSuccessMsg(`Draft exam "${name}" deleted.`);
-      await loadExams();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to delete exam');
-    }
+      const rc = await schoolErpApi.get<ReportCard>(`/exams/${examId}/report-card/${marksStudentId}`);
+      setReportCard(rc);
+    } catch (err) { setError(err instanceof Error ? err.message : 'Report card not found'); }
   };
+
+  const allExamSubjects = exams.flatMap((e) =>
+    e.subjects.map((es) => ({
+      ...es,
+      examName: e.name,
+      subjectName: subjects.find((s) => s.id === es.subjectId)?.name ?? es.subjectId,
+    })),
+  );
 
   return (
     <DashboardShell
       brandName="Shivvilon ERP"
       portalLabel="School Administration"
       userEmail={userEmail}
-      onLogout={() => {
-        clearSchoolErpSession();
-        router.push('/login');
-      }}
+      onLogout={() => { clearSchoolErpSession(); router.push('/login'); }}
       navItems={[
         { label: 'Schools & Campuses', href: '/schools' },
         { label: 'Users & Credentials', href: '/users' },
-        { label: 'Academics', href: '/academics' },
+        { label: 'Academics & Timetable', href: '/academics' },
         { label: 'Admissions', href: '/admissions' },
-        { label: 'Students', href: '/students' },
+        { label: 'Students & Progress', href: '/students' },
         { label: 'Attendance & Leaves', href: '/attendance' },
         { label: 'Fees & Finance', href: '/finance' },
         { label: 'Examinations', href: '/examinations', active: true },
+        { label: 'Teacher Tasks & Progress', href: '/tasks' },
         { label: 'HR & Operations', href: '/operations' },
       ]}
     >
       <div className="mx-auto max-w-6xl space-y-6">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">Examinations & Results</h1>
-          <p className="text-sm text-slate-500">Configure exams, board grading scales, and publish immutable results.</p>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900">Examinations & Result Monitoring</h1>
+            <p className="text-sm text-slate-500">Create exams, configure subjects, enter student marks, publish immutable results, and inspect report cards.</p>
+          </div>
+          {schools.length > 0 && (
+            <select value={schoolId} onChange={(e) => setSchoolId(e.target.value)} className="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm">
+              {schools.map((s) => <option key={s.id} value={s.id}>{s.name} ({s.code})</option>)}
+            </select>
+          )}
         </div>
 
         {successMsg && <div className="rounded-md border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-800">{successMsg}</div>}
         {error && <div className="rounded-md border border-rose-200 bg-rose-50 px-4 py-2.5 text-sm text-rose-800">{error}</div>}
 
-        <div className="grid gap-6 lg:grid-cols-3">
-          <Card title="Create Examination" className="lg:col-span-1">
-            <form onSubmit={handleSubmit(onCreateExam)} className="space-y-3.5">
-              {schools.length > 0 ? (
-                <div className="space-y-1.5">
-                  <label htmlFor="schoolId" className="block text-sm font-medium text-slate-700">School</label>
-                  <select id="schoolId" className="block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900" {...register('schoolId')}>
-                    {schools.map((s) => <option key={s.id} value={s.id}>{s.name} ({s.code})</option>)}
-                  </select>
-                </div>
-              ) : (
-                <InputField label="School ID" placeholder="Create a school first" error={errors.schoolId?.message} {...register('schoolId')} />
-              )}
-              <InputField label="Academic Year" placeholder="2026-27" error={errors.academicYearId?.message} {...register('academicYearId')} />
-              <InputField label="Exam Name" placeholder="Half-Yearly Exam 2026" error={errors.name?.message} {...register('name')} />
-              <div className="space-y-1.5">
-                <label htmlFor="examType" className="block text-sm font-medium text-slate-700">Exam Type</label>
-                <select id="examType" className="block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900" {...register('examType')}>
-                  <option value="UNIT_TEST">Unit Test</option>
-                  <option value="TERM">Term</option>
-                  <option value="HALF_YEARLY">Half-Yearly</option>
-                  <option value="ANNUAL">Annual</option>
-                </select>
-              </div>
-              <div className="space-y-1.5">
-                <label htmlFor="boardType" className="block text-sm font-medium text-slate-700">Grading Board</label>
-                <select id="boardType" className="block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900" {...register('boardType')}>
-                  <option value="CBSE">CBSE</option>
-                  <option value="ICSE">ICSE</option>
-                  <option value="GSEB">GSEB</option>
-                  <option value="STATE_BOARD">State Board</option>
-                </select>
-              </div>
-              <Button type="submit" isLoading={isSubmitting} className="w-full">Create Exam</Button>
-            </form>
+        <div className="grid gap-6 md:grid-cols-3">
+          <Card title="1. Create Exam">
+            <div className="space-y-3">
+              <InputField label="Exam Name" value={examName} onChange={(e) => setExamName(e.target.value)} placeholder="Half-Yearly 2026" />
+              <select value={examType} onChange={(e) => setExamType(e.target.value as 'UNIT_TEST' | 'TERM' | 'HALF_YEARLY' | 'ANNUAL')} className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm">
+                <option value="UNIT_TEST">Unit Test</option>
+                <option value="TERM">Term</option>
+                <option value="HALF_YEARLY">Half-Yearly</option>
+                <option value="ANNUAL">Annual</option>
+              </select>
+              <select value={boardType} onChange={(e) => setBoardType(e.target.value as 'CBSE' | 'ICSE' | 'GSEB' | 'STATE_BOARD')} className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm">
+                <option value="CBSE">CBSE</option>
+                <option value="ICSE">ICSE</option>
+                <option value="GSEB">GSEB</option>
+                <option value="STATE_BOARD">State Board</option>
+              </select>
+              <Button onClick={() => void onCreateExam()} className="w-full">Create Exam</Button>
+            </div>
           </Card>
 
-          <Card title="Exam Cycles" className="lg:col-span-2">
-            {loading ? <div className="h-16 animate-pulse rounded-md bg-slate-100" /> : exams.length === 0 ? (
-              <EmptyState title="No examinations scheduled" description="Create an examination cycle on the left to enter marks and publish report cards." />
-            ) : (
-              <div className="divide-y divide-slate-200">
-                {exams.map((ex) => (
-                  <div key={ex.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
-                    <div>
-                      <div className="font-medium text-slate-900">{ex.name}</div>
-                      <div className="text-xs text-slate-500">{ex.examType} • {ex.boardType}</div>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <Badge tone={ex.status === 'PUBLISHED' ? 'success' : 'warning'}>{ex.status}</Badge>
-                      {ex.status !== 'PUBLISHED' && (
-                        <>
-                          <Button variant="primary" onClick={() => void onPublishExam(ex.id)} className="px-3 py-1 text-xs">Publish</Button>
-                          <Button variant="danger" onClick={() => void onDeleteExam(ex.id, ex.name)} className="px-2.5 py-1 text-xs">Delete</Button>
-                        </>
-                      )}
-                    </div>
-                  </div>
-                ))}
+          <Card title="2. Add Subject to Exam">
+            <div className="space-y-3">
+              <select value={selectedExamId} onChange={(e) => setSelectedExamId(e.target.value)} className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm">
+                {exams.map((ex) => <option key={ex.id} value={ex.id}>{ex.name}</option>)}
+              </select>
+              <select value={subjectId} onChange={(e) => setSubjectId(e.target.value)} className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm">
+                {subjects.map((sub) => <option key={sub.id} value={sub.id}>{sub.name}</option>)}
+              </select>
+              <div className="grid grid-cols-2 gap-2">
+                <InputField label="Max Marks" type="number" value={maxMarks} onChange={(e) => setMaxMarks(Number(e.target.value))} />
+                <InputField label="Pass Marks" type="number" value={passingMarks} onChange={(e) => setPassingMarks(Number(e.target.value))} />
               </div>
-            )}
+              <Button onClick={() => void onAddSubject()} className="w-full">Add Subject</Button>
+            </div>
+          </Card>
+
+          <Card title="3. Enter Student Marks">
+            <div className="space-y-3">
+              <select value={marksExamSubjectId} onChange={(e) => setMarksExamSubjectId(e.target.value)} className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm">
+                {allExamSubjects.map((es) => <option key={es.id} value={es.id}>{es.examName} — {es.subjectName}</option>)}
+              </select>
+              <select value={marksStudentId} onChange={(e) => setMarksStudentId(e.target.value)} className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm">
+                {students.map((st) => <option key={st.id} value={st.id}>{st.fullName} ({st.admissionNumber})</option>)}
+              </select>
+              <InputField label="Marks Obtained" type="number" value={theoryMarks} onChange={(e) => setTheoryMarks(Number(e.target.value))} />
+              <Button onClick={() => void onEnterMarks()} className="w-full">Save Marks</Button>
+            </div>
           </Card>
         </div>
+
+        {reportCard && (
+          <Card title="Student Report Card Preview">
+            <div className="flex flex-wrap items-center gap-6 text-sm">
+              <div><span className="text-slate-500">Marks:</span> <strong>{reportCard.totalObtained} / {reportCard.totalMax}</strong></div>
+              <div><span className="text-slate-500">Percentage:</span> <strong>{reportCard.percentage}%</strong></div>
+              <div><span className="text-slate-500">Grade:</span> <Badge tone="info">{reportCard.overallGrade}</Badge></div>
+              <div><span className="text-slate-500">Result:</span> <Badge tone={reportCard.resultStatus === 'PASS' ? 'success' : 'danger'}>{reportCard.resultStatus}</Badge></div>
+            </div>
+          </Card>
+        )}
+
+        <Card title="Exam Cycles & Result Publishing">
+          {loading ? <div className="h-16 animate-pulse rounded-md bg-slate-100" /> : exams.length === 0 ? (
+            <EmptyState title="No examinations scheduled" description="Create an exam above to configure subjects, enter marks, and publish results." />
+          ) : (
+            <div className="divide-y divide-slate-200">
+              {exams.map((ex) => (
+                <div key={ex.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
+                  <div>
+                    <div className="font-medium text-slate-900">{ex.name}</div>
+                    <div className="text-xs text-slate-500">{ex.examType} • {ex.boardType} • {ex.subjects.length} Subjects</div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Badge tone={ex.status === 'PUBLISHED' ? 'success' : 'warning'}>{ex.status}</Badge>
+                    {ex.status !== 'PUBLISHED' ? (
+                      <>
+                        <Button onClick={() => void onPublish(ex.id)} className="px-3 py-1 text-xs">Publish Results</Button>
+                        <Button variant="danger" onClick={() => void schoolErpApi.delete(`/exams/${ex.id}`).then(() => loadAll())} className="px-2.5 py-1 text-xs">Delete</Button>
+                      </>
+                    ) : (
+                      <Button variant="secondary" onClick={() => void onViewReportCard(ex.id)} className="px-3 py-1 text-xs">View Report Card</Button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </Card>
       </div>
     </DashboardShell>
   );

@@ -3,6 +3,7 @@ import type { BoardType } from '@shivvilon/shared-types';
 import { z } from 'zod';
 import { CurriculumTimetableService } from './curriculum-timetable.service.js';
 import { HomeworkService } from './homework.service.js';
+import { TeacherTaskService } from './teacher-task.service.js';
 
 const createSubjectSchema = z.object({
   schoolId: z.string().min(1),
@@ -12,12 +13,23 @@ const createSubjectSchema = z.object({
   boardType: z.enum(['CBSE', 'ICSE', 'GSEB', 'STATE_BOARD', 'IB', 'CAMBRIDGE']).optional(),
 });
 
+const allocateTeacherSchema = z.object({
+  schoolId: z.string().min(1),
+  academicYearId: z.string().min(1),
+  teacherUserId: z.string().min(1),
+  classId: z.string().min(1),
+  sectionId: z.string().min(1),
+  subjectId: z.string().min(1),
+});
+
 const createTimetableSlotSchema = z.object({
   schoolId: z.string().min(1),
   academicYearId: z.string().min(1),
   sectionId: z.string().min(1),
   subjectId: z.string().min(1),
   teacherUserId: z.string().min(1),
+  scheduleMode: z.enum(['STATIC', 'DYNAMIC', 'HYBRID']).optional(),
+  effectiveDate: z.coerce.date().optional(),
   dayOfWeek: z.number().int().min(1).max(7),
   periodNumber: z.number().int().min(1).max(12),
   startTime: z.string().regex(/^\d{2}:\d{2}$/),
@@ -34,11 +46,26 @@ const createHomeworkSchema = z.object({
   dueDate: z.coerce.date(),
 });
 
+const createTaskSchema = z.object({
+  schoolId: z.string().min(1),
+  teacherUserId: z.string().min(1),
+  title: z.string().trim().min(2).max(160),
+  description: z.string().max(1000).optional(),
+  taskType: z.enum(['FIXED', 'DYNAMIC']).default('FIXED'),
+  dueDate: z.coerce.date(),
+});
+
+const reportTaskProgressSchema = z.object({
+  completionPercent: z.number().int().min(0).max(100),
+  progressNotes: z.string().max(500).optional(),
+});
+
 @Controller('academics')
 export class Phase3AcademicsController {
   constructor(
     private readonly curriculumService: CurriculumTimetableService,
     private readonly homeworkService: HomeworkService,
+    private readonly taskService: TeacherTaskService,
   ) {}
 
   @Post('subjects')
@@ -52,10 +79,7 @@ export class Phase3AcademicsController {
   }
 
   @Get('subjects')
-  listSubjects(
-    @Headers('x-tenant-id') tenantId: string,
-    @Query('schoolId') schoolId?: string,
-  ) {
+  listSubjects(@Headers('x-tenant-id') tenantId: string, @Query('schoolId') schoolId?: string) {
     return this.curriculumService.listSubjects(tenantId, schoolId);
   }
 
@@ -73,19 +97,51 @@ export class Phase3AcademicsController {
     return this.curriculumService.deleteSubject(tenantId, id);
   }
 
+  @Post('allocations')
+  allocateTeacher(@Headers('x-tenant-id') tenantId: string, @Body() body: unknown) {
+    const parsed = allocateTeacherSchema.parse(body);
+    return this.curriculumService.allocateTeacher({ tenantId, ...parsed });
+  }
+
+  @Get('allocations')
+  listAllocations(
+    @Headers('x-tenant-id') tenantId: string,
+    @Query('teacherUserId') teacherUserId?: string,
+  ) {
+    return this.curriculumService.listTeacherAllocations(tenantId, teacherUserId);
+  }
+
+  @Delete('allocations/:id')
+  deleteAllocation(@Headers('x-tenant-id') tenantId: string, @Param('id') id: string) {
+    return this.curriculumService.deleteTeacherAllocation(tenantId, id);
+  }
+
   @Post('timetable')
   createTimetableSlot(@Headers('x-tenant-id') tenantId: string, @Body() body: unknown) {
     const parsed = createTimetableSlotSchema.parse(body);
     return this.curriculumService.createTimetableSlot({ tenantId, ...parsed });
   }
 
+  @Get('timetable')
+  listAllTimetable(
+    @Headers('x-tenant-id') tenantId: string,
+    @Query('sectionId') sectionId?: string,
+    @Query('teacherUserId') teacherUserId?: string,
+  ) {
+    return this.curriculumService.listTimetable(tenantId, sectionId, teacherUserId);
+  }
+
   @Get('timetable/:sectionId')
   listTimetable(
     @Headers('x-tenant-id') tenantId: string,
     @Param('sectionId') sectionId: string,
-    @Query('academicYearId') academicYearId?: string,
   ) {
-    return this.curriculumService.listTimetable(tenantId, sectionId, academicYearId);
+    return this.curriculumService.listTimetable(tenantId, sectionId);
+  }
+
+  @Delete('timetable/:id')
+  deleteTimetableSlot(@Headers('x-tenant-id') tenantId: string, @Param('id') id: string) {
+    return this.curriculumService.deleteTimetableSlot(tenantId, id);
   }
 
   @Post('homework')
@@ -108,5 +164,42 @@ export class Phase3AcademicsController {
     @Query('sectionId') sectionId?: string,
   ) {
     return this.homeworkService.listHomework(tenantId, sectionId);
+  }
+
+  @Post('tasks')
+  createTask(
+    @Headers('x-tenant-id') tenantId: string,
+    @Headers('x-user-id') userId: string,
+    @Body() body: unknown,
+  ) {
+    const parsed = createTaskSchema.parse(body);
+    return this.taskService.createTask({
+      tenantId,
+      assignedBy: userId ?? 'system',
+      ...parsed,
+    });
+  }
+
+  @Get('tasks')
+  listTasks(
+    @Headers('x-tenant-id') tenantId: string,
+    @Query('teacherUserId') teacherUserId?: string,
+  ) {
+    return this.taskService.listTasks(tenantId, teacherUserId);
+  }
+
+  @Patch('tasks/:id/progress')
+  reportTaskProgress(
+    @Headers('x-tenant-id') tenantId: string,
+    @Param('id') taskId: string,
+    @Body() body: unknown,
+  ) {
+    const parsed = reportTaskProgressSchema.parse(body);
+    return this.taskService.reportProgress({ tenantId, taskId, ...parsed });
+  }
+
+  @Delete('tasks/:id')
+  deleteTask(@Headers('x-tenant-id') tenantId: string, @Param('id') id: string) {
+    return this.taskService.deleteTask(tenantId, id);
   }
 }

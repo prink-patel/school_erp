@@ -78,6 +78,15 @@ export class FinanceService {
     });
   }
 
+  listAllLedgers(tenantId: string) {
+    return this.prisma.studentFeeLedger.findMany({
+      where: { tenantId },
+      include: { payments: { include: { receipt: true } } },
+      orderBy: { createdAt: 'desc' },
+      take: 100,
+    });
+  }
+
   async collectPayment(input: {
     tenantId: string;
     ledgerId: string;

@@ -130,24 +130,47 @@ model TeacherAllocation {
 }
 
 model TimetableSlot {
-  id             String   @id @default(uuid()) @map("_id")
+  id             String    @id @default(uuid()) @map("_id")
   tenantId       String
   schoolId       String
   academicYearId String
   sectionId      String
   subjectId      String
   teacherUserId  String
-  dayOfWeek      Int      // 1 (Mon) .. 6 (Sat)
-  periodNumber   Int      // 1 .. 10
-  startTime      String   // "09:00"
-  endTime        String   // "09:45"
+  scheduleMode   String    @default("STATIC") // STATIC | DYNAMIC | HYBRID
+  effectiveDate  DateTime? // Set when DYNAMIC or HYBRID override for a specific date
+  dayOfWeek      Int       // 1 (Mon) .. 6 (Sat)
+  periodNumber   Int       // 1 .. 10
+  startTime      String    // "09:00"
+  endTime        String    // "09:45"
   room           String?
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
 
-  @@unique([academicYearId, sectionId, dayOfWeek, periodNumber])
+  @@index([tenantId, academicYearId, sectionId, dayOfWeek, periodNumber])
   @@index([tenantId, teacherUserId, dayOfWeek, periodNumber])
   @@map("timetable_slots")
+}
+
+model TeacherTask {
+  id                String    @id @default(uuid()) @map("_id")
+  tenantId          String
+  schoolId          String
+  teacherUserId     String
+  title             String
+  description       String?
+  taskType          String    @default("FIXED") // FIXED (recurring daily) | DYNAMIC (date-specific)
+  dueDate           DateTime
+  completionPercent Int       @default(0)
+  status            String    @default("PENDING") // PENDING | IN_PROGRESS | COMPLETED
+  progressNotes     String?
+  assignedBy        String
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@index([tenantId, teacherUserId, status])
+  @@index([tenantId, schoolId, dueDate])
+  @@map("teacher_tasks")
 }
 
 model LessonPlan {
