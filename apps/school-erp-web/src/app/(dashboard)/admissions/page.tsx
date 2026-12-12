@@ -116,6 +116,7 @@ export default function AdmissionsPage() {
         { label: 'Admissions', href: '/admissions', active: true },
         { label: 'Students', href: '/students' },
         { label: 'Attendance & Leaves', href: '/attendance' },
+        { label: 'Fees & Finance', href: '/finance' },
       ]}
     >
       <div className="mx-auto max-w-6xl space-y-6">

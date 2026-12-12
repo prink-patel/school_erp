@@ -37,6 +37,10 @@ export class GatewayProxyController {
     process.env.DOCUMENT_SERVICE_URL ?? 'http://localhost:4005';
   private readonly attendanceUrl =
     process.env.ATTENDANCE_SERVICE_URL ?? 'http://localhost:4006';
+  private readonly feesFinanceUrl =
+    process.env.FEES_FINANCE_SERVICE_URL ?? 'http://localhost:4007';
+  private readonly integrationUrl =
+    process.env.INTEGRATION_SERVICE_URL ?? 'http://localhost:4008';
 
   @All([
     'auth/*',
@@ -51,6 +55,8 @@ export class GatewayProxyController {
     'students/*',
     'academics/*',
     'attendance/*',
+    'finance/*',
+    'integrations/*',
     'documents',
     'documents/*',
   ])
@@ -65,7 +71,8 @@ export class GatewayProxyController {
     };
 
     const isSignedDownload = /^\/api\/v1\/documents\/[^/]+\/download$/.test(req.path);
-    if (!PUBLIC_PATHS.has(req.path) && !isSignedDownload) {
+    const isWebhook = req.path.startsWith('/api/v1/integrations/webhooks/');
+    if (!PUBLIC_PATHS.has(req.path) && !isSignedDownload && !isWebhook) {
       const authHeader = req.headers.authorization;
       if (!authHeader?.startsWith('Bearer ')) {
         throw new UnauthorizedException({
@@ -121,6 +128,10 @@ export class GatewayProxyController {
       targetBase = this.academicUrl;
     } else if (downstreamPath.startsWith('/attendance')) {
       targetBase = this.attendanceUrl;
+    } else if (downstreamPath.startsWith('/finance')) {
+      targetBase = this.feesFinanceUrl;
+    } else if (downstreamPath.startsWith('/integrations')) {
+      targetBase = this.integrationUrl;
     } else if (downstreamPath.startsWith('/documents')) {
       targetBase = this.documentUrl;
     }

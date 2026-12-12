@@ -1,0 +1,34 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../node_modules/.prisma/integration-client"
+}
+
+datasource db {
+  provider = "mongodb"
+  url      = env("INTEGRATION_DATABASE_URL")
+}
+
+model WebhookLog {
+  id          String   @id @default(uuid()) @map("_id")
+  provider    String   // RAZORPAY | MSG91
+  eventId     String
+  tenantId    String?
+  isVerified  Boolean
+  payload     Json
+  receivedAt  DateTime @default(now())
+
+  @@unique([provider, eventId])
+  @@map("webhook_logs")
+}
+
+model OutboxEvent {
+  id          String    @id @default(uuid()) @map("_id")
+  eventType   String
+  tenantId    String
+  payload     Json
+  publishedAt DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([publishedAt, createdAt])
+  @@map("outbox_events")
+}

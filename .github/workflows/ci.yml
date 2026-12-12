@@ -32,6 +32,8 @@ jobs:
           pnpm --filter @shivvilon/academic-service prisma:generate
           pnpm --filter @shivvilon/document-service prisma:generate
           pnpm --filter @shivvilon/attendance-service prisma:generate
+          pnpm --filter @shivvilon/fees-finance-service prisma:generate
+          pnpm --filter @shivvilon/integration-service prisma:generate
 
       - name: Build all apps, services & packages
         run: pnpm build

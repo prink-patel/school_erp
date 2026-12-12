@@ -1,0 +1,132 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../node_modules/.prisma/fees-finance-client"
+}
+
+datasource db {
+  provider = "mongodb"
+  url      = env("FEES_FINANCE_DATABASE_URL")
+}
+
+model FeeType {
+  id          String   @id @default(uuid()) @map("_id")
+  tenantId    String
+  schoolId    String
+  name        String
+  code        String
+  isRefundable Boolean @default(false)
+  createdAt   DateTime @default(now())
+
+  @@unique([schoolId, code])
+  @@index([tenantId, schoolId])
+  @@map("fee_types")
+}
+
+model FeeStructure {
+  id             String   @id @default(uuid()) @map("_id")
+  tenantId       String
+  schoolId       String
+  academicYearId String
+  classId        String
+  name           String
+  totalPaise     Int
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([tenantId, schoolId, academicYearId])
+  @@map("fee_structures")
+}
+
+model StudentFeeLedger {
+  id              String    @id @default(uuid()) @map("_id")
+  tenantId        String
+  schoolId        String
+  studentId       String
+  academicYearId  String
+  feeStructureId  String
+  grossPaise      Int
+  concessionPaise Int       @default(0)
+  lateFeePaise    Int       @default(0)
+  paidPaise       Int       @default(0)
+  status          String    @default("DUE") // DUE | PARTIAL | PAID
+  dueDate         DateTime
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  payments        Payment[]
+
+  @@unique([studentId, academicYearId, feeStructureId])
+  @@index([tenantId, schoolId, status])
+  @@map("student_ledgers")
+}
+
+model Payment {
+  id                String           @id @default(uuid()) @map("_id")
+  tenantId          String
+  schoolId          String
+  ledgerId          String
+  studentId         String
+  amountPaise       Int
+  mode              String           // CASH | CHEQUE | UPI | CARD | RAZORPAY
+  status            String           @default("CAPTURED") // PENDING | CAPTURED | FAILED | REFUNDED
+  idempotencyKey    String           @unique
+  gatewayOrderId    String?
+  gatewayPaymentId  String?
+  collectedBy       String
+  paidAt            DateTime         @default(now())
+  ledger            StudentFeeLedger @relation(fields: [ledgerId], references: [id])
+  receipt           Receipt?
+  refunds           Refund[]
+
+  @@index([tenantId, studentId])
+  @@map("payments")
+}
+
+model Receipt {
+  id            String   @id @default(uuid()) @map("_id")
+  tenantId      String
+  schoolId      String
+  paymentId     String   @unique
+  receiptNumber String
+  amountPaise   Int
+  issuedAt      DateTime @default(now())
+  payment       Payment  @relation(fields: [paymentId], references: [id])
+
+  @@unique([tenantId, receiptNumber])
+  @@map("receipts")
+}
+
+model Refund {
+  id          String   @id @default(uuid()) @map("_id")
+  tenantId    String
+  paymentId   String
+  amountPaise Int
+  reason      String
+  approvedBy  String
+  refundedAt  DateTime @default(now())
+  payment     Payment  @relation(fields: [paymentId], references: [id])
+
+  @@index([tenantId, paymentId])
+  @@map("refunds")
+}
+
+model OutboxEvent {
+  id          String    @id @default(uuid()) @map("_id")
+  eventType   String
+  tenantId    String
+  payload     Json
+  publishedAt DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([publishedAt, createdAt])
+  @@map("outbox_events")
+}
+
+model ProcessedEvent {
+  id           String   @id @default(uuid()) @map("_id")
+  eventId      String
+  consumerName String
+  processedAt  DateTime @default(now())
+
+  @@unique([eventId, consumerName])
+  @@map("processed_events")
+}
