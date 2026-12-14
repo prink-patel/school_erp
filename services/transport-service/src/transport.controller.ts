@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Headers, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Headers, Param, Patch, Post, Query } from '@nestjs/common';
 import { z } from 'zod';
 import { PrismaService } from './database/prisma.service.js';
 
@@ -30,5 +30,21 @@ export class TransportController {
       where: { tenantId, ...(schoolId ? { schoolId } : {}) },
       include: { routes: true },
     });
+  }
+
+  @Patch('transport/vehicles/:id')
+  async updateVehicle(
+    @Headers('x-tenant-id') tenantId: string,
+    @Param('id') id: string,
+    @Body() body: { registrationNumber?: string; capacity?: number; gpsDeviceId?: string },
+  ) {
+    await this.prisma.vehicle.updateMany({ where: { id, tenantId }, data: body });
+    return { updated: true, id };
+  }
+
+  @Delete('transport/vehicles/:id')
+  async deleteVehicle(@Headers('x-tenant-id') tenantId: string, @Param('id') id: string) {
+    await this.prisma.vehicle.deleteMany({ where: { id, tenantId } });
+    return { deleted: true, id };
   }
 }

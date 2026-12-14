@@ -9,6 +9,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { clearSchoolErpSession, getStoredAccessToken, getStoredUserEmail, schoolErpApi } from '@/lib/api';
+import { getSchoolErpNav } from '@/lib/nav';
 
 const directStudentSchema = z.object({
   schoolId: z.string().min(1, 'School is required'),
@@ -58,6 +59,8 @@ export default function StudentsPage() {
   const [filterDhoran, setFilterDhoran] = useState<string>('ALL');
   const [complaints, setComplaints] = useState<ComplaintItem[]>([]);
   const [results, setResults] = useState<ResultItem[]>([]);
+  const [editingStudent, setEditingStudent] = useState<StudentItem | null>(null);
+  const [editStudentName, setEditStudentName] = useState('');
   const [lessons, setLessons] = useState<HomeworkItem[]>([]);
 
   const { register, handleSubmit, reset, setValue, watch, formState: { errors, isSubmitting } } = useForm<DirectStudentForm>({
@@ -137,19 +140,7 @@ export default function StudentsPage() {
       portalLabel="School Administration"
       userEmail={userEmail}
       onLogout={() => { clearSchoolErpSession(); router.push('/login'); }}
-      navItems={[
-        { label: 'Dashboard', href: '/dashboard' },
-        { label: 'Schools & Campuses', href: '/schools' },
-        { label: 'Users & Credentials', href: '/users' },
-        { label: 'Academics & Timetable', href: '/academics' },
-        { label: 'Admissions', href: '/admissions' },
-        { label: 'Students & Progress', href: '/students', active: true },
-        { label: 'Attendance & Leaves', href: '/attendance' },
-        { label: 'Fees & Finance', href: '/finance' },
-        { label: 'Examinations', href: '/examinations' },
-        { label: 'Teacher Tasks & Progress', href: '/tasks' },
-        { label: 'HR & Operations', href: '/operations' },
-      ]}
+      navItems={getSchoolErpNav('/students')}
     >
       <div className="mx-auto max-w-6xl space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -254,12 +245,34 @@ export default function StudentsPage() {
                     return (
                       <div key={s.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
                         <div>
-                          <div className="font-medium text-slate-900">{s.fullName}</div>
-                          <div className="text-xs text-slate-500">Adm No: {s.admissionNumber} • {dhoran}</div>
+                          {editingStudent?.id === s.id ? (
+                            <div className="flex items-center gap-2">
+                              <input value={editStudentName} onChange={(e) => setEditStudentName(e.target.value)} className="rounded border border-slate-300 px-2 py-1 text-sm" />
+                              <Button
+                                size="sm"
+                                onClick={async () => {
+                                  await schoolErpApi.patch(`/students/${s.id}`, { fullName: editStudentName.trim() });
+                                  setEditingStudent(null);
+                                  setSuccessMsg('Student updated.');
+                                  await loadData();
+                                }}
+                              >
+                                Save
+                              </Button>
+                              <Button size="sm" variant="secondary" onClick={() => setEditingStudent(null)}>Cancel</Button>
+                            </div>
+                          ) : (
+                            <>
+                              <div className="font-medium text-slate-900">{s.fullName}</div>
+                              <div className="text-xs text-slate-500">Adm No: {s.admissionNumber} • {dhoran}</div>
+                            </>
+                          )}
                         </div>
                         <div className="flex items-center gap-2">
                           <Badge tone={s.status === 'ACTIVE' ? 'success' : 'neutral'}>{s.status}</Badge>
-                          <Button variant="secondary" onClick={() => void inspectStudent(s)} className="px-2.5 py-1 text-xs">View 360° & History</Button>
+                          <Button variant="secondary" onClick={() => void inspectStudent(s)} className="px-2.5 py-1 text-xs">View 360°</Button>
+                          <Button variant="secondary" onClick={() => { setEditingStudent(s); setEditStudentName(s.fullName); }} className="px-2.5 py-1 text-xs">Edit</Button>
+                          <Button variant="danger" onClick={async () => { await schoolErpApi.delete(`/students/${s.id}`); setSuccessMsg('Student deleted.'); await loadData(); }} className="px-2.5 py-1 text-xs">Delete</Button>
                         </div>
                       </div>
                     );

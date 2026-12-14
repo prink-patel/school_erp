@@ -1,11 +1,12 @@
 'use client';
 
 import { ApiClientError } from '@shivvilon/api-client';
-import { formatPaiseToINR, rupeesToPaise } from '@shivvilon/shared-types';
+import { computeDynamicParameters, type DynamicParameterDef, formatPaiseToINR, rupeesToPaise } from '@shivvilon/shared-types';
 import { Badge, Button, Card, DashboardShell, EmptyState, InputField } from '@shivvilon/ui';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { clearSchoolErpSession, getStoredAccessToken, getStoredUserEmail, schoolErpApi } from '@/lib/api';
+import { getSchoolErpNav } from '@/lib/nav';
 
 interface SchoolItem { id: string; name: string; code: string; }
 interface StudentItem { id: string; fullName: string; admissionNumber: string; }
@@ -37,6 +38,9 @@ export default function FinancePage() {
   const [planName, setPlanName] = useState('');
   const [classId, setClassId] = useState('GRADE-1');
   const [amountRupees, setAmountRupees] = useState('25000');
+  const [editFsId, setEditFsId] = useState<string | null>(null);
+  const [feeParams, setFeeParams] = useState<DynamicParameterDef[]>([]);
+  const [feeInputs, setFeeInputs] = useState<Record<string, number>>({});
 
   // Assign Ledger form
   const [assignStudentId, setAssignStudentId] = useState('');
@@ -66,6 +70,13 @@ export default function FinancePage() {
       setLedgers(Array.isArray(ledRes) ? ledRes : []);
 
       if (sList[0]?.id && !schoolId) setSchoolId(sList[0].id);
+      const targetSchool = schoolId || sList[0]?.id;
+      if (targetSchool) {
+        const pRes = await schoolErpApi.get<DynamicParameterDef[]>(
+          `/schools/parameters?schoolId=${encodeURIComponent(targetSchool)}&module=FEES`,
+        );
+        setFeeParams(Array.isArray(pRes) ? pRes : []);
+      }
       if (stList[0]?.id && !assignStudentId) setAssignStudentId(stList[0].id);
       if (fList[0]?.id && !assignStructureId) setAssignStructureId(fList[0].id);
     } catch (err) {
@@ -82,21 +93,33 @@ export default function FinancePage() {
     void loadAll();
   }, [loadAll, router]);
 
+  const dynamicFeeCalc = computeDynamicParameters(feeParams, feeInputs);
+
   const onCreateStructure = async () => {
     if (!schoolId || !planName) return;
     setError(null); setSuccessMsg(null);
     try {
-      await schoolErpApi.post('/finance/fee-structures', {
-        schoolId,
-        academicYearId: '2026-27',
-        classId,
-        name: planName,
-        totalPaise: rupeesToPaise(Number(amountRupees)),
-      });
-      setSuccessMsg(`Fee structure "${planName}" created.`);
+      if (editFsId) {
+        await schoolErpApi.patch(`/finance/fee-structures/${editFsId}`, {
+          name: planName,
+          classId,
+          totalPaise: rupeesToPaise(Number(amountRupees)),
+        });
+        setSuccessMsg(`Fee structure "${planName}" updated.`);
+        setEditFsId(null);
+      } else {
+        await schoolErpApi.post('/finance/fee-structures', {
+          schoolId,
+          academicYearId: '2026-27',
+          classId,
+          name: planName,
+          totalPaise: rupeesToPaise(Number(amountRupees)),
+        });
+        setSuccessMsg(`Fee structure "${planName}" created.`);
+      }
       setPlanName('');
       await loadAll();
-    } catch (err) { setError(err instanceof Error ? err.message : 'Failed to create fee structure'); }
+    } catch (err) { setError(err instanceof Error ? err.message : 'Failed to save fee structure'); }
   };
 
   const onAssignLedger = async () => {
@@ -136,19 +159,7 @@ export default function FinancePage() {
       portalLabel="School Administration"
       userEmail={userEmail}
       onLogout={() => { clearSchoolErpSession(); router.push('/login'); }}
-      navItems={[
-        { label: 'Dashboard', href: '/dashboard' },
-        { label: 'Schools & Campuses', href: '/schools' },
-        { label: 'Users & Credentials', href: '/users' },
-        { label: 'Academics & Timetable', href: '/academics' },
-        { label: 'Admissions', href: '/admissions' },
-        { label: 'Students & Progress', href: '/students' },
-        { label: 'Attendance & Leaves', href: '/attendance' },
-        { label: 'Fees & Finance', href: '/finance', active: true },
-        { label: 'Examinations', href: '/examinations' },
-        { label: 'Teacher Tasks & Progress', href: '/tasks' },
-        { label: 'HR & Operations', href: '/operations' },
-      ]}
+      navItems={getSchoolErpNav('/finance')}
     >
       <div className="mx-auto max-w-6xl space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -173,13 +184,37 @@ export default function FinancePage() {
               <InputField label="Class" value={classId} onChange={(e) => setClassId(e.target.value)} />
               <InputField label="Amount (INR)" type="number" value={amountRupees} onChange={(e) => setAmountRupees(e.target.value)} />
             </div>
-            <Button onClick={() => void onCreateStructure()} className="mt-3">Create Fee Structure</Button>
+            {feeParams.length > 0 && (
+              <div className="mt-3 rounded-lg border border-indigo-100 bg-indigo-50/50 p-3 space-y-2">
+                <div className="text-xs font-semibold text-indigo-700">Dynamic Fee Parameters</div>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {feeParams.filter((p) => p.calculationType === 'INPUT').map((p) => (
+                    <InputField
+                      key={p.id}
+                      label={p.label}
+                      type="number"
+                      value={feeInputs[p.key] ?? p.defaultValue}
+                      onChange={(e) => setFeeInputs((prev) => ({ ...prev, [p.key]: Number(e.target.value) }))}
+                    />
+                  ))}
+                </div>
+                <div className="flex items-center justify-between pt-1">
+                  <span className="text-xs font-bold text-indigo-900">Calculated Total: ₹{dynamicFeeCalc.total.toLocaleString('en-IN')}</span>
+                  <Button size="sm" variant="secondary" onClick={() => setAmountRupees(String(dynamicFeeCalc.total))}>Apply Total</Button>
+                </div>
+              </div>
+            )}
+            <div className="mt-3 flex gap-2">
+              <Button onClick={() => void onCreateStructure()}>{editFsId ? 'Save Changes' : 'Create Fee Structure'}</Button>
+              {editFsId && <Button variant="secondary" onClick={() => { setEditFsId(null); setPlanName(''); }}>Cancel</Button>}
+            </div>
             <div className="mt-4 divide-y divide-slate-200">
               {structures.map((fs) => (
                 <div key={fs.id} className="flex items-center justify-between py-2 text-sm">
                   <span>{fs.name} ({fs.classId})</span>
                   <div className="flex items-center gap-2">
                     <Badge tone="info">{formatPaiseToINR(fs.totalPaise)}</Badge>
+                    <button onClick={() => { setEditFsId(fs.id); setPlanName(fs.name); setClassId(fs.classId); setAmountRupees(String(fs.totalPaise / 100)); }} className="text-xs text-indigo-600 hover:underline">Edit</button>
                     <button onClick={() => void schoolErpApi.delete(`/finance/fee-structures/${fs.id}`).then(() => loadAll())} className="text-xs text-rose-600 hover:underline">Delete</button>
                   </div>
                 </div>

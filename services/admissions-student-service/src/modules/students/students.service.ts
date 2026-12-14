@@ -168,4 +168,19 @@ export class StudentsService {
       });
     });
   }
+
+  async updateStudent(
+    tenantId: string,
+    id: string,
+    data: { fullName?: string; currentClassId?: string; currentSectionId?: string; status?: string },
+  ) {
+    await this.prisma.student.updateMany({ where: { id, tenantId }, data });
+    return { updated: true, id };
+  }
+
+  async deleteStudent(tenantId: string, id: string) {
+    await this.prisma.studentGuardian.deleteMany({ where: { studentId: id, tenantId } });
+    await this.prisma.student.deleteMany({ where: { id, tenantId } });
+    return { deleted: true, id };
+  }
 }

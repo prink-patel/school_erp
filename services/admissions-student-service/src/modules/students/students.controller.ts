@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Headers, Param, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Headers, Param, Patch, Post, Query } from '@nestjs/common';
 import { indianPhoneSchema, paginationQuerySchema } from '@shivvilon/validation';
 import { z } from 'zod';
 import { StudentsService } from './students.service.js';
@@ -74,5 +74,19 @@ export class StudentsController {
       reason: parsed.reason,
       issuedBy: userId ?? 'system',
     });
+  }
+
+  @Patch(':id')
+  updateStudent(
+    @Headers('x-tenant-id') tenantId: string,
+    @Param('id') id: string,
+    @Body() body: { fullName?: string; currentClassId?: string; currentSectionId?: string; status?: string },
+  ) {
+    return this.studentsService.updateStudent(tenantId, id, body);
+  }
+
+  @Delete(':id')
+  deleteStudent(@Headers('x-tenant-id') tenantId: string, @Param('id') id: string) {
+    return this.studentsService.deleteStudent(tenantId, id);
   }
 }

@@ -246,4 +246,13 @@ export class ExamsService {
       orderBy: { publishedAt: 'desc' },
     });
   }
+
+  async updateExam(
+    tenantId: string,
+    examId: string,
+    data: { name?: string; examType?: string; academicYearId?: string },
+  ) {
+    await this.prisma.exam.updateMany({ where: { id: examId, tenantId }, data });
+    return { updated: true, id: examId };
+  }
 }

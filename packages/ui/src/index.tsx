@@ -4,11 +4,13 @@ import { useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type Rea
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: 'primary' | 'secondary' | 'ghost' | 'danger';
+  size?: 'sm' | 'md';
   isLoading?: boolean;
 }
 
 export function Button({
   variant = 'primary',
+  size = 'md',
   isLoading = false,
   className = '',
   children,
@@ -21,12 +23,16 @@ export function Button({
     ghost: 'bg-transparent text-slate-700 hover:bg-slate-100 focus-visible:ring-slate-400',
     danger: 'bg-rose-600 text-white hover:bg-rose-700 focus-visible:ring-rose-500',
   };
+  const sizes = {
+    sm: 'px-2.5 py-1 text-xs',
+    md: 'px-4 py-2 text-sm',
+  };
 
   return (
     <button
       type="button"
       disabled={disabled || isLoading}
-      className={`inline-flex items-center justify-center gap-2 rounded-md px-4 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 ${variants[variant]} ${className}`}
+      className={`inline-flex items-center justify-center gap-2 rounded-md font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 ${sizes[size]} ${variants[variant]} ${className}`}
       {...props}
     >
       {isLoading ? 'Please wait...' : children}
@@ -64,12 +70,15 @@ export function Card({
 }
 
 export function Badge({
-  tone = 'neutral',
+  tone,
+  variant,
   children,
 }: {
   tone?: 'neutral' | 'success' | 'warning' | 'danger' | 'info';
+  variant?: 'default' | 'neutral' | 'success' | 'warning' | 'danger' | 'info';
   children: ReactNode;
 }) {
+  const resolved = tone ?? (variant === 'default' || !variant ? 'neutral' : variant);
   const tones = {
     neutral: 'bg-slate-100 text-slate-700',
     success: 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-600/20',
@@ -78,28 +87,30 @@ export function Badge({
     info: 'bg-sky-50 text-sky-700 ring-1 ring-sky-600/20',
   };
   return (
-    <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${tones[tone]}`}>
+    <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${tones[resolved]}`}>
       {children}
     </span>
   );
 }
 
 export interface InputFieldProps extends InputHTMLAttributes<HTMLInputElement> {
-  label: string;
+  label?: string;
   error?: string;
 }
 
 export function InputField({ label, error, id, type, className = '', ...props }: InputFieldProps) {
-  const inputId = id ?? label.toLowerCase().replace(/\s+/g, '-');
+  const inputId = id ?? (label ? label.toLowerCase().replace(/\s+/g, '-') : undefined);
   const [showPassword, setShowPassword] = useState(false);
   const isPassword = type === 'password';
   const resolvedType = isPassword ? (showPassword ? 'text' : 'password') : type;
 
   return (
     <div className="space-y-1.5">
-      <label htmlFor={inputId} className="block text-sm font-medium text-slate-700">
-        {label}
-      </label>
+      {label && (
+        <label htmlFor={inputId} className="block text-sm font-medium text-slate-700">
+          {label}
+        </label>
+      )}
       <div className="relative">
         <input
           id={inputId}

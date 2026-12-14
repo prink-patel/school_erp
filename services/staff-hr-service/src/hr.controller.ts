@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Headers, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Headers, Param, Patch, Post, Query } from '@nestjs/common';
 import { z } from 'zod';
 import { PrismaService } from './database/prisma.service.js';
 
@@ -33,5 +33,21 @@ export class HrController {
       include: { salary: true },
       orderBy: { createdAt: 'desc' },
     });
+  }
+
+  @Patch('hr/employees/:id')
+  async updateEmployee(
+    @Headers('x-tenant-id') tenantId: string,
+    @Param('id') id: string,
+    @Body() body: { fullName?: string; designation?: string; department?: string },
+  ) {
+    await this.prisma.employee.updateMany({ where: { id, tenantId }, data: body });
+    return { updated: true, id };
+  }
+
+  @Delete('hr/employees/:id')
+  async deleteEmployee(@Headers('x-tenant-id') tenantId: string, @Param('id') id: string) {
+    await this.prisma.employee.deleteMany({ where: { id, tenantId } });
+    return { deleted: true, id };
   }
 }

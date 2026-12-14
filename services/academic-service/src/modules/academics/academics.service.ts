@@ -32,6 +32,16 @@ export class AcademicsService {
     });
   }
 
+  async updateAcademicYear(tenantId: string, id: string, data: { name?: string; isCurrent?: boolean }) {
+    await this.prisma.academicYear.updateMany({ where: { id, tenantId }, data });
+    return { updated: true, id };
+  }
+
+  async deleteAcademicYear(tenantId: string, id: string) {
+    await this.prisma.academicYear.deleteMany({ where: { id, tenantId } });
+    return { deleted: true, id };
+  }
+
   createClass(input: {
     tenantId: string;
     schoolId: string;
@@ -51,6 +61,17 @@ export class AcademicsService {
     });
   }
 
+  async updateClass(tenantId: string, id: string, data: { name?: string; sortOrder?: number }) {
+    await this.prisma.classGrade.updateMany({ where: { id, tenantId }, data });
+    return { updated: true, id };
+  }
+
+  async deleteClass(tenantId: string, id: string) {
+    await this.prisma.section.deleteMany({ where: { classId: id, tenantId } });
+    await this.prisma.classGrade.deleteMany({ where: { id, tenantId } });
+    return { deleted: true, id };
+  }
+
   createSection(input: {
     tenantId: string;
     schoolId: string;
@@ -60,6 +81,16 @@ export class AcademicsService {
     capacity?: number;
   }) {
     return this.prisma.section.create({ data: input });
+  }
+
+  async updateSection(tenantId: string, id: string, data: { name?: string; classNumber?: string; capacity?: number }) {
+    await this.prisma.section.updateMany({ where: { id, tenantId }, data });
+    return { updated: true, id };
+  }
+
+  async deleteSection(tenantId: string, id: string) {
+    await this.prisma.section.deleteMany({ where: { id, tenantId } });
+    return { deleted: true, id };
   }
 
   /**

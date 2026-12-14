@@ -10,6 +10,7 @@ import {
   getStoredUserEmail,
   schoolErpApi,
 } from '@/lib/api';
+import { getSchoolErpNav } from '@/lib/nav';
 
 interface LeaveItem {
   id: string;
@@ -76,19 +77,7 @@ export default function AttendancePage() {
         clearSchoolErpSession();
         router.push('/login');
       }}
-      navItems={[
-        { label: 'Dashboard', href: '/dashboard' },
-        { label: 'Schools & Campuses', href: '/schools' },
-        { label: 'Users & Credentials', href: '/users' },
-        { label: 'Academics', href: '/academics' },
-        { label: 'Admissions', href: '/admissions' },
-        { label: 'Students', href: '/students' },
-        { label: 'Attendance & Leaves', href: '/attendance', active: true },
-        { label: 'Fees & Finance', href: '/finance' },
-        { label: 'Examinations', href: '/examinations' },
-        { label: 'Teacher Tasks & Progress', href: '/tasks' },
-        { label: 'HR & Operations', href: '/operations' },
-      ]}
+      navItems={getSchoolErpNav('/attendance')}
     >
       <div className="mx-auto max-w-6xl space-y-6">
         <div className="flex items-center justify-between">

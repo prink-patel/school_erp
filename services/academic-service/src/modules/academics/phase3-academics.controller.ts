@@ -52,8 +52,15 @@ const createTaskSchema = z.object({
   schoolId: z.string().min(1),
   teacherUserId: z.string().min(1),
   title: z.string().trim().min(2).max(160),
-  description: z.string().max(1000).optional(),
+  description: z.string().max(2000).optional(),
+  issueType: z.enum(['TASK', 'LECTURE_PREP', 'EXAM_DUTY', 'ADMIN', 'EVENT']).optional(),
+  priority: z.enum(['LOW', 'MEDIUM', 'HIGH', 'URGENT']).optional(),
+  status: z.enum(['BACKLOG', 'TODO', 'IN_PROGRESS', 'IN_REVIEW', 'DONE']).optional(),
   taskType: z.enum(['FIXED', 'DYNAMIC']).default('FIXED'),
+  storyPoints: z.number().int().min(1).max(21).optional(),
+  sprintName: z.string().max(100).optional(),
+  labels: z.array(z.string().max(40)).optional(),
+  subtasks: z.array(z.object({ id: z.string(), title: z.string(), done: z.boolean() })).optional(),
   dueDate: z.coerce.date(),
 });
 
@@ -220,6 +227,18 @@ export class Phase3AcademicsController {
     return this.taskService.listTasks(tenantId, teacherUserId);
   }
 
+  @Patch('tasks/:id')
+  updateTask(
+    @Headers('x-tenant-id') tenantId: string,
+    @Param('id') taskId: string,
+    @Body() body: Record<string, unknown>,
+  ) {
+    return this.taskService.updateTask(tenantId, taskId, {
+      ...body,
+      ...(body.dueDate ? { dueDate: new Date(String(body.dueDate)) } : {}),
+    });
+  }
+
   @Patch('tasks/:id/progress')
   reportTaskProgress(
     @Headers('x-tenant-id') tenantId: string,
@@ -258,6 +277,11 @@ export class Phase3AcademicsController {
   ) {
     const parsed = logLectureSchema.parse(body);
     return this.lectureComplaintService.logLectureCompletion({ tenantId, lectureId, ...parsed });
+  }
+
+  @Delete('lectures/:id')
+  deleteLecture(@Headers('x-tenant-id') tenantId: string, @Param('id') id: string) {
+    return this.lectureComplaintService.deleteLecture(tenantId, id);
   }
 
   @Post('complaints')

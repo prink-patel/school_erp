@@ -17,8 +17,8 @@ export function summarizeTeacherProgress(
   let sum = 0;
   for (const t of tasks) {
     sum += t.completionPercent;
-    if (t.status === 'COMPLETED') completed += 1;
-    else if (t.status === 'IN_PROGRESS') inProgress += 1;
+    if (t.status === 'COMPLETED' || t.status === 'DONE') completed += 1;
+    else if (t.status === 'IN_PROGRESS' || t.status === 'IN_REVIEW') inProgress += 1;
     else pending += 1;
   }
   return {

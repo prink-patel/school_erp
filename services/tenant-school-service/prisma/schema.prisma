@@ -96,3 +96,25 @@ model ProcessedEvent {
   @@unique([eventId, consumerName])
   @@map("processed_events")
 }
+
+model DynamicParameter {
+  id              String   @id @default(uuid()) @map("_id")
+  tenantId        String
+  schoolId        String
+  module          String   @default("CUSTOM") // EXAMINATIONS | FEES | HR_PAYROLL | STUDENT_PROGRESS | CUSTOM
+  key             String
+  label           String
+  inputType       String   @default("NUMBER") // NUMBER | PERCENTAGE | CURRENCY
+  calculationType String   @default("INPUT")  // INPUT | FIXED | PERCENTAGE | FORMULA
+  defaultValue    Float    @default(0)
+  formula         String?
+  weightage       Float?
+  sortOrder       Int      @default(1)
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@unique([tenantId, schoolId, module, key])
+  @@index([tenantId, schoolId, module])
+  @@map("dynamic_parameters")
+}

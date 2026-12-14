@@ -53,6 +53,11 @@ export class LectureComplaintService {
     });
   }
 
+  async deleteLecture(tenantId: string, id: string) {
+    await this.prisma.lectureLog.deleteMany({ where: { id, tenantId } });
+    return { deleted: true };
+  }
+
   createComplaint(input: {
     tenantId: string;
     schoolId: string;

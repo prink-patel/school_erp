@@ -159,12 +159,20 @@ model TeacherTask {
   tenantId          String
   schoolId          String
   teacherUserId     String
+  issueKey          String?
   title             String
   description       String?
-  taskType          String    @default("FIXED") // FIXED (recurring daily) | DYNAMIC (date-specific)
+  issueType         String    @default("TASK") // TASK | LECTURE_PREP | EXAM_DUTY | ADMIN | EVENT
+  priority          String    @default("MEDIUM") // LOW | MEDIUM | HIGH | URGENT
+  taskType          String    @default("FIXED") // FIXED | DYNAMIC
+  storyPoints       Int       @default(1)
+  sprintName        String?
+  labels            String[]
+  subtasks          Json?
+  comments          Json?
   dueDate           DateTime
   completionPercent Int       @default(0)
-  status            String    @default("PENDING") // PENDING | IN_PROGRESS | COMPLETED
+  status            String    @default("TODO") // BACKLOG | TODO | IN_PROGRESS | IN_REVIEW | DONE
   progressNotes     String?
   assignedBy        String
   createdAt         DateTime  @default(now())

@@ -1,6 +1,7 @@
 'use client';
 
 import { ApiClientError } from '@shivvilon/api-client';
+import { computeDynamicParameters, type DynamicParameterDef } from '@shivvilon/shared-types';
 import { Badge, Button, Card, DashboardShell, EmptyState, InputField } from '@shivvilon/ui';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
@@ -43,6 +44,10 @@ export default function ExaminationsPage() {
   const [marksStudentId, setMarksStudentId] = useState('');
   const [theoryMarks, setTheoryMarks] = useState(85);
   const [reportCard, setReportCard] = useState<ReportCard | null>(null);
+  const [examParams, setExamParams] = useState<DynamicParameterDef[]>([]);
+  const [paramInputs, setParamInputs] = useState<Record<string, number>>({});
+  const [editingExamId, setEditingExamId] = useState<string | null>(null);
+  const [editExamName, setEditExamName] = useState('');
 
   const selectedSchool = schools.find((s) => s.id === schoolId);
 
@@ -69,6 +74,13 @@ export default function ExaminationsPage() {
       setExams(eList);
 
       if (sList[0]?.id && !schoolId) setSchoolId(sList[0].id);
+      const targetSchool = schoolId || sList[0]?.id;
+      if (targetSchool) {
+        const pRes = await schoolErpApi.get<DynamicParameterDef[]>(
+          `/schools/parameters?schoolId=${encodeURIComponent(targetSchool)}&module=EXAMINATIONS`,
+        );
+        setExamParams(Array.isArray(pRes) ? pRes : []);
+      }
       if (yList[0]?.name) setAcademicYearId(yList[0].name);
       if (sbList[0]?.id && !subjectId) setSubjectId(sbList[0].id);
       if (stList[0]?.id && !marksStudentId) setMarksStudentId(stList[0].id);
@@ -122,16 +134,30 @@ export default function ExaminationsPage() {
     } catch (err) { setError(err instanceof Error ? err.message : 'Failed to add subject'); }
   };
 
+  const dynamicMarksResult = computeDynamicParameters(examParams, paramInputs);
+
   const onEnterMarks = async () => {
     if (!marksExamSubjectId || !marksStudentId) return;
     setError(null); setSuccessMsg(null);
+    const finalMarks = examParams.length > 0 ? Math.round(dynamicMarksResult.total) : Number(theoryMarks);
     try {
       await schoolErpApi.post(`/exams/subjects/${marksExamSubjectId}/marks/bulk`, {
-        entries: [{ studentId: marksStudentId, theoryMarks: Number(theoryMarks) }],
+        entries: [{ studentId: marksStudentId, theoryMarks: finalMarks }],
       });
-      setSuccessMsg('Student marks saved.');
+      setSuccessMsg(`Student marks saved (${finalMarks}).`);
       await loadAll();
     } catch (err) { setError(err instanceof Error ? err.message : 'Failed to save marks'); }
+  };
+
+  const onSaveExamEdit = async () => {
+    if (!editingExamId || !editExamName.trim()) return;
+    setError(null); setSuccessMsg(null);
+    try {
+      await schoolErpApi.patch(`/exams/${editingExamId}`, { name: editExamName.trim() });
+      setSuccessMsg('Exam updated.');
+      setEditingExamId(null);
+      await loadAll();
+    } catch (err) { setError(err instanceof Error ? err.message : 'Failed to update exam'); }
   };
 
   const onPublish = async (examId: string) => {
@@ -233,7 +259,26 @@ export default function ExaminationsPage() {
               <select value={marksStudentId} onChange={(e) => setMarksStudentId(e.target.value)} className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm">
                 {students.map((st) => <option key={st.id} value={st.id}>{st.fullName} ({st.admissionNumber})</option>)}
               </select>
-              <InputField label="Marks Obtained" type="number" value={theoryMarks} onChange={(e) => setTheoryMarks(Number(e.target.value))} />
+              {examParams.length > 0 ? (
+                <div className="space-y-2 rounded-lg border border-indigo-100 bg-indigo-50/50 p-2.5">
+                  <div className="text-[11px] font-semibold text-indigo-700">Dynamic Assessment Parameters</div>
+                  {examParams.filter((p) => p.calculationType === 'INPUT').map((p) => (
+                    <InputField
+                      key={p.id}
+                      label={p.label}
+                      type="number"
+                      value={paramInputs[p.key] ?? p.defaultValue}
+                      onChange={(e) => setParamInputs((prev) => ({ ...prev, [p.key]: Number(e.target.value) }))}
+                    />
+                  ))}
+                  <div className="flex justify-between text-xs font-bold text-indigo-900 pt-1">
+                    <span>Computed Total:</span>
+                    <span>{dynamicMarksResult.total}</span>
+                  </div>
+                </div>
+              ) : (
+                <InputField label="Marks Obtained" type="number" value={theoryMarks} onChange={(e) => setTheoryMarks(Number(e.target.value))} />
+              )}
               <Button onClick={() => void onEnterMarks()} className="w-full">Save Marks</Button>
             </div>
           </Card>
@@ -258,13 +303,24 @@ export default function ExaminationsPage() {
               {exams.map((ex) => (
                 <div key={ex.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
                   <div>
-                    <div className="font-medium text-slate-900">{ex.name}</div>
-                    <div className="text-xs text-slate-500">{ex.examType} • {ex.boardType} • {ex.subjects.length} Subjects</div>
+                    {editingExamId === ex.id ? (
+                      <div className="flex items-center gap-2">
+                        <input value={editExamName} onChange={(e) => setEditExamName(e.target.value)} className="rounded border border-slate-300 px-2 py-1 text-sm" />
+                        <Button size="sm" onClick={() => void onSaveExamEdit()}>Save</Button>
+                        <Button size="sm" variant="secondary" onClick={() => setEditingExamId(null)}>Cancel</Button>
+                      </div>
+                    ) : (
+                      <>
+                        <div className="font-medium text-slate-900">{ex.name}</div>
+                        <div className="text-xs text-slate-500">{ex.examType} • {ex.boardType} • {ex.subjects.length} Subjects</div>
+                      </>
+                    )}
                   </div>
                   <div className="flex items-center gap-2">
                     <Badge tone={ex.status === 'PUBLISHED' ? 'success' : 'warning'}>{ex.status}</Badge>
                     {ex.status !== 'PUBLISHED' ? (
                       <>
+                        <Button variant="secondary" onClick={() => { setEditingExamId(ex.id); setEditExamName(ex.name); }} className="px-2.5 py-1 text-xs">Edit</Button>
                         <Button onClick={() => void onPublish(ex.id)} className="px-3 py-1 text-xs">Publish Results</Button>
                         <Button variant="danger" onClick={() => void schoolErpApi.delete(`/exams/${ex.id}`).then(() => loadAll())} className="px-2.5 py-1 text-xs">Delete</Button>
                       </>

@@ -80,3 +80,5 @@ export function formatPaiseToINR(paise: number): string {
     maximumFractionDigits: 2,
   }).format(rupees);
 }
+
+export * from './formula.js';

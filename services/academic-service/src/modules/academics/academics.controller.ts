@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Headers, Param, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Headers, Param, Patch, Post, Query } from '@nestjs/common';
 import type { BoardType } from '@shivvilon/shared-types';
 import { z } from 'zod';
 import { AcademicsService } from './academics.service.js';
@@ -44,6 +44,20 @@ export class AcademicsController {
     return this.academicsService.listAcademicYears(tenantId, schoolId);
   }
 
+  @Patch('years/:id')
+  updateYear(
+    @Headers('x-tenant-id') tenantId: string,
+    @Param('id') id: string,
+    @Body() body: { name?: string; isCurrent?: boolean },
+  ) {
+    return this.academicsService.updateAcademicYear(tenantId, id, body);
+  }
+
+  @Delete('years/:id')
+  deleteYear(@Headers('x-tenant-id') tenantId: string, @Param('id') id: string) {
+    return this.academicsService.deleteAcademicYear(tenantId, id);
+  }
+
   @Post('classes')
   createClass(@Headers('x-tenant-id') tenantId: string, @Body() body: unknown) {
     const parsed = createClassSchema.parse(body);
@@ -62,6 +76,20 @@ export class AcademicsController {
     return this.academicsService.listClasses(tenantId, academicYearId);
   }
 
+  @Patch('classes/:id')
+  updateClass(
+    @Headers('x-tenant-id') tenantId: string,
+    @Param('id') id: string,
+    @Body() body: { name?: string; sortOrder?: number },
+  ) {
+    return this.academicsService.updateClass(tenantId, id, body);
+  }
+
+  @Delete('classes/:id')
+  deleteClass(@Headers('x-tenant-id') tenantId: string, @Param('id') id: string) {
+    return this.academicsService.deleteClass(tenantId, id);
+  }
+
   @Post('classes/:classId/sections')
   createSection(
     @Headers('x-tenant-id') tenantId: string,
@@ -70,5 +98,19 @@ export class AcademicsController {
   ) {
     const parsed = createSectionSchema.parse(body);
     return this.academicsService.createSection({ tenantId, classId, ...parsed });
+  }
+
+  @Patch('sections/:id')
+  updateSection(
+    @Headers('x-tenant-id') tenantId: string,
+    @Param('id') id: string,
+    @Body() body: { name?: string; classNumber?: string; capacity?: number },
+  ) {
+    return this.academicsService.updateSection(tenantId, id, body);
+  }
+
+  @Delete('sections/:id')
+  deleteSection(@Headers('x-tenant-id') tenantId: string, @Param('id') id: string) {
+    return this.academicsService.deleteSection(tenantId, id);
   }
 }

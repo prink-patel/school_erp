@@ -13,6 +13,7 @@ import {
   getStoredUserEmail,
   schoolErpApi,
 } from '@/lib/api';
+import { getSchoolErpNav } from '@/lib/nav';
 
 const createSchoolFormSchema = z.object({
   name: z.string().trim().min(2, 'School name is required').max(150),
@@ -152,19 +153,7 @@ export default function SchoolsPage() {
       portalLabel="School Administration"
       userEmail={userEmail}
       onLogout={() => { clearSchoolErpSession(); router.push('/login'); }}
-      navItems={[
-        { label: 'Dashboard', href: '/dashboard' },
-        { label: 'Schools & Campuses', href: '/schools', active: true },
-        { label: 'Users & Credentials', href: '/users' },
-        { label: 'Academics & Timetable', href: '/academics' },
-        { label: 'Admissions', href: '/admissions' },
-        { label: 'Students & Progress', href: '/students' },
-        { label: 'Attendance & Leaves', href: '/attendance' },
-        { label: 'Fees & Finance', href: '/finance' },
-        { label: 'Examinations', href: '/examinations' },
-        { label: 'Teacher Tasks & Progress', href: '/tasks' },
-        { label: 'HR & Operations', href: '/operations' },
-      ]}
+      navItems={getSchoolErpNav('/schools')}
     >
       <div className="mx-auto max-w-6xl space-y-6">
         <div>
